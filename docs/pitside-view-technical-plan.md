@@ -79,7 +79,7 @@ Out of scope for this build: per-pit views, players alive, round number, team co
 - The second field strip shows each team's logo beside its name (a grey monogram when there is none). `normalize.ts` only matches the main game's names against the team registry today, so `secondGame` names need the same `matchTeamName` lookup to find their logos (no manual overrides for them).
 - The second field row reads `live.secondGame`. It is hidden when `secondGame` is `false`. **To verify against a real feed:** whether the second field's clock is in `secondGame[n].timer`. If it isn't, show only names and scores.
 - Clock label: `GAME` while the game clock runs, `BREAK` in a break, and `TIMEOUT` while a timeout is active (from `useTimeoutToken`). The clock pulses once per second in its last 10 s.
-- In a break or timeout the big clock shows the break time, and a smaller "GAME LEFT 06:42" line under the label shows the paused game clock (`live.gameTimer`), so players know how much game time remains. When the clock is kept during animations, this line stays in its plate. Hide the line when `gameTimer.value` is 0: after END, and in rehearsal breaks (which send 0), there is no game time to show. Manual scoring sends the real paused time.
+- In a break or timeout the big clock shows the break time, and a smaller "GAME TIME LEFT: 06:42" line above the clock shows the paused game clock (`live.gameTimer`), so players know how much game time remains. When the clock is kept during animations, this line stays in its plate. Hide the line when `gameTimer.value` is 0: after END, and in rehearsal breaks (which send 0), there is no game time to show. Manual scoring sends the real paused time.
 - Sponsor credit: one small, dimmed line under the second field strip, full width, centred. It hides behind animations with the rest of the board, and the idle screen repeats it larger under the event logo. The text comes from `pitsideCredit`; the line is hidden when that is empty. Everything after the first "by " (case-insensitive) is shown bright and the lead-in dimmed, as in the mockup; text without "by " is shown plainly in the bright style.
 - Font: a bold display face from the fonts already bundled with the app, picked at build time. No new download is needed offline.
 
@@ -259,7 +259,7 @@ Ran the built-in rehearsal on the dev server and read `/api/live` through each c
 | Timeout after END is ignored | END with a break-clock jump | Plan's priority covers it; test it |
 | Towel then base | Towel holds 3 s, then BASE1 replaces it | Base plays after the towel (towel's 3 s ends first); fine |
 | Match change | Round goes up and both names change in one frame | Holds |
-| GAME LEFT in a break | Rehearsal sends `gameTimer.value: 0` in breaks; manual scoring sends the paused time | Changed: hide the line at 0 (3.2) |
+| GAME TIME LEFT in a break | Rehearsal sends `gameTimer.value: 0` in breaks; manual scoring sends the paused time | Changed: hide the line at 0 (3.2) |
 | Second field | `secondGame` is always `false` in rehearsal and manual scoring | Unverified; needs a real feed recording |
 | Feed lost | `sourceStatus: error`, last data kept | Holds; pitside hides the board after 5 s and shows "SCOREBOARD RECONNECTING" (3.3) |
 | Long names | Display names reach 35 characters (registry names are not truncated) | Holds; the fit rule in 3.2 is needed |

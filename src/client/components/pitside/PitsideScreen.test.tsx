@@ -35,7 +35,7 @@ describe("PitsideScreen", () => {
     const html = render(breakWithSecondField);
     expect(html).toContain("01:24");
     expect(html).toContain("BREAK");
-    expect(html).toContain("GAME LEFT<b>02:52</b>");
+    expect(html).toContain("GAME TIME LEFT:<b>02:52</b>");
     expect(html).toContain("RACUN");
     expect(html).toContain("02:55");
   });

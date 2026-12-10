@@ -19,7 +19,7 @@ export type PitsideMoment =
 
 export type MomentKind = PitsideMoment["kind"];
 
-export const MOMENT_DURATION_MS: Record<MomentKind, number> = { base: 3500, towel: 3000, winner: 4500, timeout: 2200 };
+export const MOMENT_DURATION_MS: Record<MomentKind, number> = { base: 4500, towel: 4000, winner: 5500, timeout: 3200 };
 const PRIORITY: Record<MomentKind, number> = { winner: 4, base: 3, towel: 2, timeout: 1 };
 
 let nextId = 1;

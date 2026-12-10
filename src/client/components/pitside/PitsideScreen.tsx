@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { PitsideName, useMatchedNameSize } from "./PitsideName";
 import { PitsideMomentLayer, type PitsideEventWords } from "./PitsideMomentLayer";
 import type { PitsideMoment } from "./pitsideMoments";
@@ -50,6 +50,7 @@ export function PitsideScreen({ live, reconnecting, settings, themeEventLogoAsse
 
   const inBreak = live?.period === "BREAK";
   const clockSeconds = live ? (inBreak ? live.breakTimer.value : live.gameTimer.value) : 0;
+  const gameStarting = useGameStart(live?.period);
   const urgent = Boolean(live && !inBreak && live.gameTimer.state === 2 && live.gameTimer.value <= 10);
   const showGameLeft = Boolean(live && inBreak && live.gameTimer.value > 0);
   // A base or towel waiting for the referee: the clock is stopped, so say why until the point is decided.
@@ -116,9 +117,13 @@ export function PitsideScreen({ live, reconnecting, settings, themeEventLogoAsse
                   maxSize={stripNames.maxSize}
                   onFit={stripNames.onFitFirst}
                 />
-                <div className="pitside-f2-score is-left">{second[0].score}</div>
+                <div className="pitside-f2-score">
+                  <span>{second[0].score}</span>
+                </div>
                 <div className="pitside-f2-clock">{live.secondGameTimer ? formatClock(live.secondGameTimer.value) : ""}</div>
-                <div className="pitside-f2-score is-right">{second[1].score}</div>
+                <div className="pitside-f2-score">
+                  <span>{second[1].score}</span>
+                </div>
                 <PitsideName
                   className="pitside-f2-name is-right"
                   text={second[1].name}
@@ -132,8 +137,16 @@ export function PitsideScreen({ live, reconnecting, settings, themeEventLogoAsse
             <Credit className="pitside-credit" text={settings.pitsideCredit} />
           </div>
 
-          <div className={`pitside-clock${inBreak ? " is-break" : ""}${urgent ? " is-urgent" : ""}`}>
-            <div className="pitside-digits">{formatClock(clockSeconds)}</div>
+          <div className={`pitside-clock${inBreak ? " is-break" : ""}${gameStarting ? " is-go" : ""}${urgent ? " is-urgent" : ""}`}>
+            {showGameLeft ? (
+              <div className="pitside-gameleft">
+                GAME TIME LEFT:<b>{formatClock(live.gameTimer.value)}</b>
+              </div>
+            ) : null}
+            {/* A new key each second in the last 10 s restarts the pulse. */}
+            <div key={urgent ? clockSeconds : "clock"} className="pitside-digits">
+              {formatClock(clockSeconds)}
+            </div>
             <div className="pitside-rule" />
             {heldSide ? (
               <div className={`pitside-label is-held is-${heldSide}`}>
@@ -144,11 +157,6 @@ export function PitsideScreen({ live, reconnecting, settings, themeEventLogoAsse
             ) : (
               <div className={`pitside-label ${inBreak ? "is-break" : "is-game"}`}>{inBreak ? "BREAK" : "GAME"}</div>
             )}
-            {showGameLeft ? (
-              <div className="pitside-gameleft">
-                GAME LEFT<b>{formatClock(live.gameTimer.value)}</b>
-              </div>
-            ) : null}
           </div>
         </>
       ) : (
@@ -212,4 +220,22 @@ function Credit({ className, text }: { className: string; text: string }) {
       <b>{names}</b>
     </div>
   );
+}
+
+/** True for a moment after play starts (BREAK to GAME), so the clock can mark it. Not on load: only a change counts. */
+function useGameStart(period: string | undefined) {
+  const [starting, setStarting] = useState(false);
+  const previous = useRef(period);
+  useEffect(() => {
+    const was = previous.current;
+    previous.current = period;
+    if (was !== "BREAK" || period !== "GAME") {
+      setStarting(false);
+      return;
+    }
+    setStarting(true);
+    const timer = window.setTimeout(() => setStarting(false), 1400);
+    return () => window.clearTimeout(timer);
+  }, [period]);
+  return starting;
 }

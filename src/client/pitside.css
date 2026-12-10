@@ -262,15 +262,15 @@
   display: grid;
   place-items: center;
   font-size: 84px;
+  line-height: 1;
   color: #e6e8ec;
+  /* Neutral: the side colours belong to the main game; this field's sides aren't ours to colour. */
+  background: rgba(255, 255, 255, 0.1);
 }
 
-.pitside-f2-score.is-left {
-  background: color-mix(in srgb, var(--pit-left) 38%, transparent);
-}
-
-.pitside-f2-score.is-right {
-  background: color-mix(in srgb, var(--pit-right) 38%, transparent);
+/* Digits have no descenders, so the line box puts them below centre; lift them back. */
+.pitside-f2-score > span {
+  transform: translateY(-0.045em);
 }
 
 .pitside-f2-clock {
@@ -366,6 +366,17 @@
 
 .pitside-clock.is-urgent .pitside-digits {
   color: #ff4d4d;
+  animation: pitside-tick 0.6s ease-out;
+}
+
+@keyframes pitside-tick {
+  0% {
+    transform: scale(1.07);
+    text-shadow: 0 0 40px rgba(255, 77, 77, 0.8);
+  }
+  100% {
+    transform: none;
+  }
 }
 
 .pitside-rule {
@@ -407,14 +418,87 @@
   height: 0.6em;
 }
 
-.pitside-label.is-break {
+/* A break must not read like play from across the pit: green digits and a solid BREAK bar; play stays white. */
+.pitside-clock.is-break .pitside-digits {
+  font-size: 270px;
   color: #9fe3b0;
+}
+
+.pitside-clock.is-break .pitside-rule {
+  background: rgba(159, 227, 176, 0.35);
+}
+
+.pitside-label.is-break {
+  /* Uneven top and bottom: the font leaves more room above its capitals than below, so this centres the ink. */
+  padding: 0.01em 0.36em 0.11em 0.52em;
+  border-radius: 18px;
+  background: #9fe3b0;
+  color: #06080c;
+}
+
+/* Play starts (BREAK to GAME): the digits punch in from break green to white, GAME stamps, a red ring bursts. */
+.pitside-clock.is-go .pitside-digits {
+  animation: pitside-go-digits 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.pitside-clock.is-go .pitside-rule {
+  animation: pitside-go-rule 0.5s 0.1s ease-out both;
+}
+
+.pitside-clock.is-go .pitside-label {
+  animation: pitside-stamp 0.5s 0.2s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+.pitside-clock.is-go::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 640px;
+  height: 640px;
+  margin: -320px 0 0 -320px;
+  border: 12px solid #ff5a4e;
+  border-radius: 50%;
+  pointer-events: none;
+  animation: pitside-go-ring 0.9s ease-out both;
+}
+
+@keyframes pitside-go-digits {
+  0% {
+    opacity: 0.4;
+    color: #9fe3b0;
+    transform: scale(1.25);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pitside-go-rule {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes pitside-go-ring {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.4);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.8);
+  }
 }
 
 /* In a break the game clock is paused; players still need to know how much game time is left. */
 .pitside-gameleft {
-  /* Tight under BREAK (the label's line box already leaves room below its capitals): it belongs to the break. */
-  margin-top: 14px;
+  /* Above the digits, tight to them: the digits' line box already leaves room above their capitals. */
+  margin-bottom: -6px;
   font-size: 66px;
   line-height: 1;
   letter-spacing: 0.12em;
@@ -1099,7 +1183,10 @@
   }
 
   .pitside-ambient i,
-  .pitside-fx-rays {
+  .pitside-fx-rays,
+  .pitside-clock.is-go *,
+  .pitside-clock.is-urgent .pitside-digits,
+  .pitside-clock.is-go::after {
     animation: none;
   }
 }
