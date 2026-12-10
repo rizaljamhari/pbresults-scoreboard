@@ -70,6 +70,7 @@ import { OverlayRegistry } from "./overlayRegistry.js";
 import { LiveGate } from "./liveGate.js";
 import { RehearsalRefusedError, RehearsalRunner } from "./rehearsalRunner.js";
 import { behindThreshold, overlayReportSchema } from "../shared/overlayHealth.js";
+import { pitsideCueSchema } from "../shared/appEvents.js";
 import { scoreboardVisibilityRequestSchema } from "../shared/scoreboard.js";
 import { manualMatchActionSchema } from "../shared/manualMatch.js";
 import { ManualActionError, ManualMatchEngine } from "./manualMatch.js";
@@ -483,6 +484,14 @@ app.put("/api/scoreboard", async (request) => {
   const state = setScoreboardVisible(visible);
   appEventHub.publishScoreboardState(state);
   return state;
+});
+app.post("/api/pitside/cue", async (request, reply) => {
+  const parsed = pitsideCueSchema.safeParse(request.body);
+  if (!parsed.success) {
+    return reply.code(400).send({ message: "Invalid pit TV cue" });
+  }
+  appEventHub.publishPitsideCue(parsed.data);
+  return parsed.data;
 });
 app.post("/api/overlay/entrance", async () => {
   const token = Date.now();

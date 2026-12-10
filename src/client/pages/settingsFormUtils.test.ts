@@ -27,7 +27,8 @@ const sample: AppSettings = {
   pitsideRightColor: "#2f7bf5",
   pitsideCredit: "",
   pitsideAnimations: true,
-  pitsideClockDuringAnimations: false
+  pitsideClockDuringAnimations: false,
+  pitsideEdgeInset: 0
 };
 
 describe("settingsFormUtils", () => {

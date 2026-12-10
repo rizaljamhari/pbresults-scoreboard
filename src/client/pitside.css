@@ -18,9 +18,21 @@
 
 /* Edge inset for TVs that crop the picture: the whole picture shrinks evenly around its centre. */
 .pitside-inset {
+  position: relative;
   width: 1920px;
   height: 1080px;
   transform-origin: center;
+}
+
+/* Edge guides (from Operations): raise the inset until the whole frame shows on the TV. */
+.pitside-guides {
+  position: absolute;
+  inset: 0;
+  z-index: 100;
+  border: 12px solid #f5b301;
+  outline: 4px solid #000;
+  outline-offset: -16px;
+  pointer-events: none;
 }
 
 .pitside-stage {

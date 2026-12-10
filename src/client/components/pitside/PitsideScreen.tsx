@@ -46,7 +46,8 @@ export function PitsideScreen({ live, reconnecting, settings, themeEventLogoAsse
   const showGameLeft = Boolean(live && inBreak && live.gameTimer.value > 0);
 
   const style = { "--pit-left": settings.pitsideLeftColor, "--pit-right": settings.pitsideRightColor } as CSSProperties;
-  const playing = screen === "board" ? moment : null;
+  // Real moments only fire with a match on; an Operations test can also play over the idle screen.
+  const playing = screen === "lost" ? null : moment;
   // While a moment plays the clock hides, or with "Always show time during animation" moves to a plate at the bottom.
   const stageClass = `pitside-stage is-${screen}${playing ? " is-playing" : ""}${settings.pitsideClockDuringAnimations ? " keeps-clock" : ""}`;
 
@@ -83,10 +84,6 @@ export function PitsideScreen({ live, reconnecting, settings, themeEventLogoAsse
             <Credit className="pitside-credit" text={settings.pitsideCredit} />
           </div>
 
-          {playing ? (
-            <PitsideMomentLayer key={playing.id} moment={playing} leftColor={settings.pitsideLeftColor} rightColor={settings.pitsideRightColor} logoUrl={assetUrl} />
-          ) : null}
-
           <div className={`pitside-clock${inBreak ? " is-break" : ""}${urgent ? " is-urgent" : ""}`}>
             <div className="pitside-digits">{formatClock(clockSeconds)}</div>
             <div className="pitside-rule" />
@@ -110,6 +107,10 @@ export function PitsideScreen({ live, reconnecting, settings, themeEventLogoAsse
           <Credit className="pitside-credit is-large" text={settings.pitsideCredit} />
         </div>
       )}
+
+      {playing ? (
+        <PitsideMomentLayer key={playing.id} moment={playing} leftColor={settings.pitsideLeftColor} rightColor={settings.pitsideRightColor} logoUrl={assetUrl} />
+      ) : null}
     </div>
   );
 }

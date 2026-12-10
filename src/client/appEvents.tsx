@@ -21,6 +21,7 @@ import {
   type AppEventSnapshot,
   type AppResourceDomain,
   type AppResourceRevisions,
+  type PitsideCue,
   type RuntimeIdentity
 } from "../shared/appEvents";
 import type { NormalizedLiveState, OperatorTextState } from "../shared/theme";
@@ -59,6 +60,7 @@ type AppEventsContextValue = {
   getRehearsalStatus(): RehearsalStatus | null;
   updateRehearsalStatus(state: RehearsalStatus): void;
   subscribeEntranceCue(listener: (token: number) => void): () => void;
+  subscribePitsideCue(listener: (command: PitsideCue) => void): () => void;
   subscribeScoreboard(listener: StoreListener): () => void;
   getScoreboardState(): ScoreboardState | null;
   updateScoreboardState(state: ScoreboardState): void;
@@ -117,6 +119,7 @@ export function AppEventProvider({ children }: { children: ReactNode }) {
   const rehearsalListenersRef = useRef(new Set<StoreListener>());
   const rehearsalStatusRef = useRef<RehearsalStatus | null>(null);
   const entranceCueListenersRef = useRef(new Set<(token: number) => void>());
+  const pitsideCueListenersRef = useRef(new Set<(command: PitsideCue) => void>());
   const scoreboardListenersRef = useRef(new Set<StoreListener>());
   const scoreboardStateRef = useRef<ScoreboardState | null>(null);
   const manualListenersRef = useRef(new Set<StoreListener>());
@@ -183,6 +186,13 @@ export function AppEventProvider({ children }: { children: ReactNode }) {
   }, []);
   const playEntranceCue = useCallback((token: number) => {
     for (const listener of [...entranceCueListenersRef.current]) listener(token);
+  }, []);
+  const subscribePitsideCue = useCallback((listener: (command: PitsideCue) => void) => {
+    pitsideCueListenersRef.current.add(listener);
+    return () => pitsideCueListenersRef.current.delete(listener);
+  }, []);
+  const playPitsideCue = useCallback((command: PitsideCue) => {
+    for (const listener of [...pitsideCueListenersRef.current]) listener(command);
   }, []);
 
   const subscribeScoreboard = useCallback((listener: StoreListener) => {
@@ -328,6 +338,7 @@ export function AppEventProvider({ children }: { children: ReactNode }) {
       else if (event.type === "overlay.state") updateOverlayState(event.state);
       else if (event.type === "rehearsal.state") updateRehearsalStatus(event.state);
       else if (event.type === "overlay.cue") playEntranceCue(event.token);
+      else if (event.type === "pitside.cue") playPitsideCue(event.command);
       else if (event.type === "scoreboard.state") updateScoreboardState(event.state);
       else if (event.type === "manual.state") updateManualMatch(event.state);
       else handleChanged(event);
@@ -455,7 +466,7 @@ export function AppEventProvider({ children }: { children: ReactNode }) {
       for (const port of childPorts) port.close();
       childPorts.clear();
     };
-  }, [notify, notifyAll, updateLiveState, updateOperatorTextState, updateOverlayState, updateRehearsalStatus, playEntranceCue, updateScoreboardState, updateManualMatch]);
+  }, [notify, notifyAll, updateLiveState, updateOperatorTextState, updateOverlayState, updateRehearsalStatus, playEntranceCue, playPitsideCue, updateScoreboardState, updateManualMatch]);
 
   const value = useMemo(
     () => ({
@@ -474,6 +485,7 @@ export function AppEventProvider({ children }: { children: ReactNode }) {
       getRehearsalStatus,
       updateRehearsalStatus,
       subscribeEntranceCue,
+      subscribePitsideCue,
       subscribeScoreboard,
       getScoreboardState,
       updateScoreboardState,
@@ -497,6 +509,7 @@ export function AppEventProvider({ children }: { children: ReactNode }) {
       getRehearsalStatus,
       updateRehearsalStatus,
       subscribeEntranceCue,
+      subscribePitsideCue,
       subscribeScoreboard,
       getScoreboardState,
       updateScoreboardState,

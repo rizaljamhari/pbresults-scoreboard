@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { normalizeLiveState, type RawLiveState } from "../../../shared/normalize";
-import { detectMoments, finishMoment, offerMoment, type MomentQueue, type PitsideMoment } from "./pitsideMoments";
+import { pitsideCueSchema } from "../../../shared/appEvents";
+import { detectMoments, finishMoment, offerMoment, testMoment, type MomentQueue, type PitsideMoment } from "./pitsideMoments";
 
 /** The raw PBResults feed recorded on 10 Dec 2026: two fields alternating, race to 2. */
 const recording = readFileSync(new URL("../../../../docs/recordings/pbresults-live-2026-12-10.jsonl", import.meta.url), "utf8")
@@ -56,5 +57,20 @@ describe("moment queue", () => {
     expect(offerMoment(towel, moment("towel", 3)).current?.id).toBe(3);
     expect(offerMoment(towel, moment("timeout", 4)).current?.id).toBe(1);
     expect(finishMoment(towel).current).toBeNull();
+  });
+});
+
+describe("Operations test cues", () => {
+  it("uses the teams on now, and placeholders with no match", () => {
+    const live = recording[71];
+    expect(describeMoment(testMoment(live, "base", "right"))).toBe(`base right ${live.displayRightTeam.name}`);
+    expect(describeMoment(testMoment(null, "winner", "left"))).toBe("winner left TEAM A 2-1");
+    expect(testMoment(null, "timeout", "left").kind).toBe("timeout");
+  });
+
+  it("accepts only the known cues", () => {
+    expect(pitsideCueSchema.parse({ cue: "test", moment: "towel" })).toEqual({ cue: "test", moment: "towel", side: "left" });
+    expect(pitsideCueSchema.safeParse({ cue: "test", moment: "switch" }).success).toBe(false);
+    expect(pitsideCueSchema.safeParse({ cue: "guides" }).success).toBe(false);
   });
 });

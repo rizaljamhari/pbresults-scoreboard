@@ -29,7 +29,9 @@ export function PitsidePage() {
     live.data?.sourceStatus === "paused" ||
     (appEvents?.connectionState === "disconnected" && Boolean(live.error));
   const reconnecting = useHeldFor(unreachable, RECONNECTING_AFTER_MS);
-  const inset = edgeInsetFromUrl();
+  // A TV that crops differently from the others can override the setting with ?inset= in its URL.
+  const inset = edgeInsetFromUrl() ?? settings.data?.pitsideEdgeInset ?? 0;
+  const guides = useEdgeGuides();
 
   return (
     <div className="pitside-page">
@@ -46,6 +48,7 @@ export function PitsidePage() {
               teams={teams.data ?? []}
             />
           ) : null}
+          {guides ? <div className="pitside-guides" aria-hidden /> : null}
         </div>
       </ScaledCanvasFrame>
     </div>
@@ -68,6 +71,15 @@ function useHeldFor(value: boolean, ms: number) {
 
 /** `/pitside?inset=3`: percent kept clear on every side, for a TV that crops the picture. */
 function edgeInsetFromUrl() {
-  const value = Number(new URLSearchParams(window.location.search).get("inset"));
-  return Number.isFinite(value) ? Math.min(10, Math.max(0, value)) : 0;
+  const raw = new URLSearchParams(window.location.search).get("inset");
+  const value = Number(raw);
+  return raw !== null && raw.trim() !== "" && Number.isFinite(value) ? Math.min(10, Math.max(0, value)) : null;
+}
+
+/** Operations' "Show edge guides": a frame on the very edge of the picture, so the crew can see what the TV crops. */
+function useEdgeGuides() {
+  const events = useAppEvents();
+  const [show, setShow] = useState(false);
+  useEffect(() => events?.subscribePitsideCue((command) => command.cue === "guides" && setShow(command.show)), [events]);
+  return show;
 }

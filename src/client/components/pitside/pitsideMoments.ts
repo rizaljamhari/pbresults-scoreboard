@@ -1,4 +1,5 @@
 import { useEffect, useReducer, useRef } from "react";
+import { useAppEvents } from "../../appEvents";
 import { isTimeoutJump, teamEventSide } from "../momentTriggers";
 import type { NormalizedLiveState } from "../../../shared/theme";
 
@@ -69,6 +70,17 @@ export function detectMoments(previous: NormalizedLiveState, live: NormalizedLiv
   return moments;
 }
 
+/** An Operations test: the real teams on that side, or a placeholder when no match is on. */
+export function testMoment(live: NormalizedLiveState | null, kind: MomentKind, side: ScreenSide): PitsideMoment {
+  const id = nextId++;
+  if (kind === "timeout") return { kind, id };
+  const team = live?.[side === "left" ? "displayLeftTeam" : "displayRightTeam"].name.trim() ? teamOn(live, side) : { name: side === "left" ? "TEAM A" : "TEAM B", logoAssetId: null };
+  if (kind !== "winner") return { kind, side, team, id };
+  const scores = live ? [live.displayLeftTeam.score, live.displayRightTeam.score] : [];
+  const final: [number, number] = scores.length && scores[0] !== scores[1] ? [Math.max(...scores), Math.min(...scores)] : [2, 1];
+  return { kind, side, team, final, id };
+}
+
 export type MomentQueue = { current: PitsideMoment | null; next: PitsideMoment | null };
 
 /**
@@ -100,7 +112,10 @@ function reduce(queue: MomentQueue, action: Action): MomentQueue {
 
 const EMPTY: MomentQueue = { current: null, next: null };
 
-/** The moment to play now, or null. Detection runs on every live state; playing is off when `enabled` is false. */
+/**
+ * The moment to play now, or null. Detection runs on every live state; playing is off when `enabled` is false.
+ * Operations test and clear cues work either way: a test is the operator checking the screen.
+ */
 export function usePitsideMoments(live: NormalizedLiveState | null, enabled: boolean) {
   const [queue, dispatch] = useReducer(reduce, EMPTY);
   const previousRef = useRef<NormalizedLiveState | null>(null);
@@ -117,6 +132,18 @@ export function usePitsideMoments(live: NormalizedLiveState | null, enabled: boo
   useEffect(() => {
     if (!enabled) dispatch({ type: "clear" });
   }, [enabled]);
+
+  const events = useAppEvents();
+  const liveRef = useRef(live);
+  liveRef.current = live;
+  useEffect(
+    () =>
+      events?.subscribePitsideCue((command) => {
+        if (command.cue === "clear") dispatch({ type: "clear" });
+        else if (command.cue === "test") dispatch({ type: "offer", moment: testMoment(liveRef.current, command.moment, command.side) });
+      }),
+    [events]
+  );
 
   const current = queue.current;
   useEffect(() => {

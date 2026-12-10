@@ -8,6 +8,7 @@ import {
   type AppEventSnapshot,
   type AppRealtimeEvent,
   type AppResourceRevisions,
+  type PitsideCue,
   type RuntimeIdentity
 } from "../shared/appEvents.js";
 import type { NormalizedLiveState, OperatorTextState } from "../shared/theme.js";
@@ -126,6 +127,10 @@ export class AppEventHub {
     return this.publishRealtime({ type: "overlay.cue", cue: "entrance", token });
   }
 
+  publishPitsideCue(command: PitsideCue): AppRealtimeEvent {
+    return this.publishRealtime({ type: "pitside.cue", command });
+  }
+
   publishScoreboardState(state: ScoreboardState): AppRealtimeEvent {
     return this.publishRealtime({ type: "scoreboard.state", state });
   }
@@ -195,6 +200,7 @@ export class AppEventHub {
       | { type: "overlay.state"; state: OverlayState }
       | { type: "rehearsal.state"; state: RehearsalStatus }
       | { type: "overlay.cue"; cue: "entrance"; token: number }
+      | { type: "pitside.cue"; command: PitsideCue }
       | { type: "scoreboard.state"; state: ScoreboardState }
       | { type: "manual.state"; state: ManualMatchView }
   ): AppRealtimeEvent {

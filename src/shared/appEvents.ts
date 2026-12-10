@@ -20,7 +20,7 @@ export const appChangedEventTypes = [
 ] as const;
 export type AppChangedEventType = (typeof appChangedEventTypes)[number];
 
-export const appRealtimeEventTypes = ["live.state", "operator-text.state", "overlay.state", "rehearsal.state", "overlay.cue", "scoreboard.state", "manual.state"] as const;
+export const appRealtimeEventTypes = ["live.state", "operator-text.state", "overlay.state", "rehearsal.state", "overlay.cue", "pitside.cue", "scoreboard.state", "manual.state"] as const;
 export type AppRealtimeEventType = (typeof appRealtimeEventTypes)[number];
 
 export const appEventTypeToDomain: Record<AppChangedEventType, AppResourceDomain> = {
@@ -33,6 +33,14 @@ export const appEventTypeToDomain: Record<AppChangedEventType, AppResourceDomain
   "remote-access.changed": "remoteAccess",
   "match-lists.changed": "matchLists"
 };
+
+/** An Operations command to every pit TV: play a test moment, clear the current one, or show the edge guides. */
+export const pitsideCueSchema = z.discriminatedUnion("cue", [
+  z.object({ cue: z.literal("test"), moment: z.enum(["base", "towel", "winner", "timeout"]), side: z.enum(["left", "right"]).default("left") }),
+  z.object({ cue: z.literal("clear") }),
+  z.object({ cue: z.literal("guides"), show: z.boolean() })
+]);
+export type PitsideCue = z.infer<typeof pitsideCueSchema>;
 
 export const appResourceRevisionsSchema = z.object({
   settings: z.number().int().nonnegative(),
@@ -104,6 +112,11 @@ export const appRealtimeEventSchema = z.discriminatedUnion("type", [
     type: z.literal("overlay.cue"),
     cue: z.literal("entrance"),
     token: z.number().int().nonnegative()
+  }),
+  /** A one-off command to every pit TV. Not replayed on reconnect; a TV that is offline misses it. */
+  appEventCommonSchema.extend({
+    type: z.literal("pitside.cue"),
+    command: pitsideCueSchema
   }),
   /** The operator showed or hid the scoreboard. Overlays animate to the new state. */
   appEventCommonSchema.extend({

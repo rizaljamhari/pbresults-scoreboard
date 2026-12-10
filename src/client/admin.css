@@ -647,6 +647,28 @@
   cursor: pointer;
 }
 
+/* Pit TV controls sit in the narrow Operations column: switches beside their title, wider controls below it. */
+.pba-pit-ops .pba-set-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 16px;
+  padding: 12px 0;
+}
+
+.pba-pit-ops .pba-set-row:has(.pba-actions, .pba-range) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.pba-pit-ops .pba-set-ctl {
+  justify-content: flex-start;
+}
+
+.pba-range {
+  width: 100%;
+  max-width: 320px;
+  accent-color: var(--ad-accent);
+  cursor: pointer;
+}
+
 .pba-input:focus,
 .pba-select:focus,
 .pba-textarea:focus {

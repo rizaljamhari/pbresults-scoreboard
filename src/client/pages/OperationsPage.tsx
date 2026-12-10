@@ -15,6 +15,7 @@ import {
   ImageOff,
   Info,
   Layers,
+  MonitorDot,
   MonitorPlay,
   Pause,
   Play,
@@ -43,6 +44,7 @@ import { sideNeedsPick, useTeamPickAlert } from "../teamPickAlert";
 import { confirmAction, modalPromptOpen } from "../confirm";
 import { searchTeams } from "./teamSearch";
 import { ManualMatchPanel } from "./ManualMatchPanel";
+import { PitsideControls } from "./PitsideControls";
 
 type WarningItem = {
   severity: "critical" | "warning" | "info";
@@ -559,6 +561,11 @@ const CONNECTION_COPY: Record<OverlayClient["connection"], string> = {
 };
 
 const PAGE_LABEL: Record<OverlayClient["page"], string> = { live: "Live", preview: "Preview", pitside: "Pit TV" };
+
+function pitsideSummary(state: OverlayState | null) {
+  const count = state?.clients.filter((client) => client.page === "pitside" && client.connection === "connected").length ?? 0;
+  return count ? `${count} connected · tests, edge fit` : "None connected · tests, edge fit";
+}
 
 /** Every page showing the overlay: what it renders and when it last reported. */
 function OverlayPages({ state, now }: { state: OverlayState | null; now: number }) {
@@ -1843,6 +1850,9 @@ export function OperationsPage() {
                   summary={overlayState ? overlaySummary.chip : "Checking…"}
                 >
                   <OverlayPages state={overlayState} now={now} />
+                </Disclosure>
+                <Disclosure icon={<MonitorDot aria-hidden />} title="Pit TV" summary={pitsideSummary(overlayState)}>
+                  <PitsideControls settings={settings.data} onSaved={settings.setData} />
                 </Disclosure>
                 <Disclosure icon={<Layers aria-hidden />} title="Overlay details" summary="Logo sources, modes">
                   <FactList

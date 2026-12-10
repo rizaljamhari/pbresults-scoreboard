@@ -1,3 +1,4 @@
+import type { PitsideCue } from "../shared/appEvents";
 import type {
   AppExportV2Package,
   AppSettings,
@@ -124,6 +125,13 @@ export const api = {
     fetch("/api/overlay/entrance", {
       method: "POST"
     }).then(handle<{ token: number }>),
+  /** A test moment, clear or edge guides on every pit TV. */
+  sendPitsideCue: (command: PitsideCue) =>
+    fetch("/api/pitside/cue", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(command)
+    }).then(handle<PitsideCue>),
   getScoreboardState: (signal?: AbortSignal) => fetch("/api/scoreboard", { signal }).then(handle<ScoreboardState>),
   /** Shows or hides the scoreboard on every overlay, with its transition. */
   setScoreboardVisible: (visible: boolean) =>
