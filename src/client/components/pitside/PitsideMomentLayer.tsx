@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { fitTextToBox } from "../FitText";
 import { MOMENT_DURATION_MS, type PitsideMoment } from "./pitsideMoments";
 import { PitsideName } from "./PitsideName";
@@ -215,6 +215,7 @@ const FLAG_B = "M11 -1000 C160 -960 300 -1040 450 -1000 C500 -987 550 -990 600 -
 
 /** A gloved hand in a team-colour sleeve rises from the bottom edge and waves a white flag carrying the team's logo. */
 function FlagHand({ color, logo, name, mirrored }: { color: string; logo: string | null; name: string; mirrored: boolean }) {
+  const inked = useInkBox(logo);
   return (
     <svg viewBox="0 0 900 1080" aria-hidden>
       <defs>
@@ -238,8 +239,13 @@ function FlagHand({ color, logo, name, mirrored }: { color: string; logo: string
             <g transform={mirrored ? "translate(610 0) scale(-1 1)" : undefined}>
               <g>
                 <animateTransform attributeName="transform" type="translate" values="0 -8;0 10;0 -8" dur=".9s" repeatCount="indefinite" />
-                {logo ? (
-                  <image href={logo} x="190" y="-935" width="230" height="230" preserveAspectRatio="xMidYMid meet" />
+                {logo && inked ? (
+                  // Fit the logo's visible part, not its file: many logos carry a wide transparent margin.
+                  <svg x="105" y="-960" width="400" height="280" viewBox={`${inked.x} ${inked.y} ${inked.w} ${inked.h}`}>
+                    <image href={logo} width={inked.width} height={inked.height} />
+                  </svg>
+                ) : logo ? (
+                  <image href={logo} x="105" y="-960" width="400" height="280" preserveAspectRatio="xMidYMid meet" />
                 ) : (
                   <text x="305" y="-780" textAnchor="middle" fontFamily="Bebas Neue" fontSize="120" fill="#2f3238">
                     {name.trim().slice(0, 2).toUpperCase()}
@@ -331,4 +337,66 @@ function Confetti({ color }: { color: string }) {
   }, [color]);
 
   return <canvas ref={ref} className="pitside-fx-confetti" width={1920} height={1080} />;
+}
+
+type InkBox = { x: number; y: number; w: number; h: number; width: number; height: number };
+
+/** The visible (non-transparent) part of an image, in its own pixels; null until loaded or when it can't be read. */
+function useInkBox(url: string | null) {
+  const [box, setBox] = useState<InkBox | null>(null);
+  useEffect(() => {
+    setBox(null);
+    if (!url) return;
+    let current = true;
+    const image = new Image();
+    image.onload = () => {
+      if (current) setBox(inkBoxOf(image));
+    };
+    image.src = url;
+    return () => {
+      current = false;
+    };
+  }, [url]);
+  return box;
+}
+
+function inkBoxOf(image: HTMLImageElement): InkBox | null {
+  const { naturalWidth: width, naturalHeight: height } = image;
+  if (!width || !height) return null;
+  // A small copy is plenty to find the edges.
+  const scale = Math.min(1, 200 / Math.max(width, height));
+  const w = Math.max(1, Math.round(width * scale));
+  const h = Math.max(1, Math.round(height * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const context = canvas.getContext("2d");
+  if (!context) return null;
+  context.drawImage(image, 0, 0, w, h);
+  let bounds: ReturnType<typeof opaqueBounds>;
+  try {
+    bounds = opaqueBounds(context.getImageData(0, 0, w, h).data, w, h);
+  } catch {
+    return null; // A cross-origin image can't be read; the whole file is used instead.
+  }
+  if (!bounds) return null;
+  return { x: bounds.x / scale, y: bounds.y / scale, w: bounds.w / scale, h: bounds.h / scale, width, height };
+}
+
+/** The bounding box of the pixels that aren't (nearly) transparent, in RGBA pixel data; null for a blank image. */
+export function opaqueBounds(data: ArrayLike<number>, width: number, height: number, minAlpha = 16) {
+  let left = width;
+  let top = height;
+  let right = -1;
+  let bottom = -1;
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (data[(y * width + x) * 4 + 3] < minAlpha) continue;
+      if (x < left) left = x;
+      if (x > right) right = x;
+      if (y < top) top = y;
+      if (y > bottom) bottom = y;
+    }
+  }
+  return right < 0 ? null : { x: left, y: top, w: right - left + 1, h: bottom - top + 1 };
 }

@@ -1080,11 +1080,22 @@
 }
 
 .is-winner.is-left .pitside-fx-hero {
-  left: 110px;
+  left: 150px;
 }
 
 .is-winner.is-right .pitside-fx-hero {
-  right: 110px;
+  right: 150px;
+}
+
+/* Winner and towel: words pulled in toward the centre so they and the team's visual read as one lockup, not two edges. */
+.pitside-fx.is-winner.is-left .pitside-fx-words,
+.pitside-fx.is-towel.is-left .pitside-fx-words {
+  right: 180px;
+}
+
+.pitside-fx.is-winner.is-right .pitside-fx-words,
+.pitside-fx.is-towel.is-right .pitside-fx-words {
+  left: 180px;
 }
 
 .is-winner .pitside-fx-big {
