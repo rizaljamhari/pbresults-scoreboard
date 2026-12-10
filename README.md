@@ -59,7 +59,7 @@ Design directly on the broadcast frame, adjust the selected piece in Properties,
 
 ### Pit TV
 
-A full-screen scoreboard for the TVs in the player pits, at `/pitside`. It follows the same match as the stream overlay, shows the match on the other field, and makes the break unmistakable.
+A full-screen scoreboard for the TVs in the player pits, at `/pitside`. It follows the same match as the stream overlay, shows the other team pair sharing the deck (two matches take turns: A vs B, then C vs D), and makes the break unmistakable.
 
 | Game | Break |
 |---|---|
@@ -80,7 +80,7 @@ Towel, base hit, winner and timeout each play a short full-screen animation, and
 - lets you build and publish scoreboard themes in a full-window visual editor with snapping, layers, and preview states
 - supports designer-created free text and image layers
 - exposes operator-controlled text with explicit Take and Reset actions during live production
-- drives full-screen pit TVs with the live score, the other field's match, and animations for towel, base, winner and timeout
+- drives full-screen pit TVs with the live score, the other match sharing the deck, and animations for towel, base, winner and timeout
 - manages team registry, aliases, and learned live match names
 - resolves uncertain or truncated live team names during production
 - exports/imports full app state, teams, and themes

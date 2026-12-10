@@ -41,7 +41,7 @@ describe("normalizeLiveState", () => {
     expect(result.displayLeftTeamMatch.status).toBe("unmatched");
   });
 
-  it("keeps the second field's clock, which PBResults sends beside secondGame", () => {
+  it("keeps the second match's clock, which PBResults sends beside secondGame", () => {
     const result = normalizeLiveState({
       secondGame: [
         { name: "RACUN", score: 0 },

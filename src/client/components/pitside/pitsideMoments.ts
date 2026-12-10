@@ -62,7 +62,7 @@ export function detectMoments(previous: NormalizedLiveState, live: NormalizedLiv
     }
   }
 
-  // The fields alternate every point; a clock jump between two different games is not a timeout.
+  // The deck's two matches take turns every point; a clock jump between two different games is not a timeout.
   if (!finished && samePair(previous, live) && isTimeoutJump(previous, live, 0)) {
     moments.push({ kind: "timeout", id: nextId++ });
   }

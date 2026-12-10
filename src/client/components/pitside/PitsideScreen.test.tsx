@@ -31,7 +31,7 @@ const breakWithSecondField = normalizeLiveState(
 );
 
 describe("PitsideScreen", () => {
-  it("shows the break clock, the paused game time and the second field", () => {
+  it("shows the break clock, the paused game time and the second match", () => {
     const html = render(breakWithSecondField);
     expect(html).toContain("01:24");
     expect(html).toContain("BREAK");
@@ -40,7 +40,7 @@ describe("PitsideScreen", () => {
     expect(html).toContain("02:55");
   });
 
-  it("shows the second field's teams by their team names, like the main board", () => {
+  it("shows the second match's teams by their team names, like the main board", () => {
     const at = new Date(0).toISOString();
     const teams = [
       teamRecordSchema.parse({ id: "t1", canonicalName: "RACUN NUSANTARA", shortName: "RACUN", createdAt: at, updatedAt: at }),
@@ -76,7 +76,7 @@ describe("PitsideScreen", () => {
     expect(html.match(/is-pending/g)).toHaveLength(1);
   });
 
-  it("hides the second field strip when the feed has none", () => {
+  it("hides the second match strip when the feed has none", () => {
     const html = render(normalizeLiveState({ mainGame: [{ name: "SBJ", score: 0 }, { name: "SSG", score: 1 }], secondGame: false }, { sourceStatus: "ok" }));
     expect(html).toContain("SBJ");
     expect(html).not.toContain("pitside-field2");

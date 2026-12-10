@@ -219,7 +219,7 @@
   height: 100%;
 }
 
-/* Second field: full size but muted (grey text, dimmed logos, tinted chips) so it never competes with the main board. */
+/* Second match (the other team pair on this deck): full size but muted (grey text, dimmed logos, tinted chips) so it never competes with the main board. */
 .pitside-field2 {
   position: absolute;
   left: 48px;
@@ -264,7 +264,7 @@
   font-size: 84px;
   line-height: 1;
   color: #e6e8ec;
-  /* Neutral: the side colours belong to the main game; this field's sides aren't ours to colour. */
+  /* Neutral: the side colours belong to the main game; that match's sides aren't ours to colour. */
   background: rgba(255, 255, 255, 0.1);
 }
 

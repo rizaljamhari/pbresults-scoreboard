@@ -1125,7 +1125,7 @@ export const normalizedLiveStateSchema = z.object({
   round: z.number(),
   sidesSwitched: z.number(),
   secondGame: z.union([z.boolean(), z.array(teamSchema)]),
-  /** The second field's game clock. PBResults sends it beside `secondGame`, not inside it. */
+  /** The second match's game clock (the other team pair sharing the deck). PBResults sends it beside `secondGame`, not inside it. */
   secondGameTimer: timerSchema.nullable().optional(),
   homeTeam: teamSchema,
   awayTeam: teamSchema,

@@ -4,7 +4,7 @@ import { normalizeLiveState, type RawLiveState } from "../../../shared/normalize
 import { pitsideCueSchema } from "../../../shared/appEvents";
 import { detectMoments, finishMoment, offerMoment, testMoment, type MomentQueue, type PitsideMoment } from "./pitsideMoments";
 
-/** The raw PBResults feed recorded on 10 Dec 2026: two fields alternating, race to 2. */
+/** The raw PBResults feed recorded on 10 Dec 2026: two matches taking turns on one deck, race to 2. */
 const recording = readFileSync(new URL("../../../../docs/recordings/pbresults-live-2026-12-10.jsonl", import.meta.url), "utf8")
   .trim()
   .split("\n")
@@ -19,7 +19,7 @@ function describeMoment(moment: PitsideMoment) {
 }
 
 describe("detectMoments on the real feed", () => {
-  it("finds every towel, base, timeout and winner once, on the right side, and nothing for field swaps", () => {
+  it("finds every towel, base, timeout and winner once, on the right side, and nothing when the two matches swap", () => {
     const found = recording.slice(1).flatMap((live, index) => detectMoments(recording[index], live).map(describeMoment));
     expect(found).toEqual([
       "towel right SBJ",

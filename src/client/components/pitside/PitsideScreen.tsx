@@ -39,7 +39,7 @@ export function PitsideScreen({ live, reconnecting, settings, themeEventLogoAsse
   const right: Side | null = live
     ? { name: live.displayRightTeam.name, score: live.displayRightTeam.score, logoUrl: teamLogo(live.displayRightTeamMatch.team) }
     : null;
-  // The server only resolves the main game's names, so the second field's teams are matched here: the team's
+  // The server only resolves the main game's names, so the second match's teams are matched here: the team's
   // scoreboard name (or team name) and logo, as the main board shows them.
   const secondTeams = live && Array.isArray(live.secondGame) && live.secondGame.length >= 2 ? live.secondGame : null;
   const second = secondTeams?.slice(0, 2).map((team): Side => {
