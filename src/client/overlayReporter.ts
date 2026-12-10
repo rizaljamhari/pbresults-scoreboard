@@ -12,7 +12,7 @@ const MIN_GAP_MS = 1_000;
  * changes, so Operations can tell whether the overlay vMix shows is alive and current. Reporting is fire and
  * forget: nothing here can change or delay what the page draws.
  */
-export function useOverlayReporter(page: "live" | "preview", theme: ThemeDefinition | null, live: NormalizedLiveState | null) {
+export function useOverlayReporter(page: OverlayReport["page"], theme: ThemeDefinition | null, live: NormalizedLiveState | null) {
   const appEvents = useAppEvents();
   const appVersionRef = useRef<string | null>(null);
   const latestRef = useRef<() => OverlayReport | null>(() => null);

@@ -3,8 +3,9 @@ import { randomUuid } from "../shared/randomId";
 const CLIENT_ID_KEY = "pbresults.overlay.clientId";
 
 /** Which overlay page this is, or null for admin pages. */
-export function overlayPageFromPath(pathname: string): "live" | "preview" | null {
+export function overlayPageFromPath(pathname: string): "live" | "preview" | "pitside" | null {
   if (pathname === "/overlay/live" || pathname.startsWith("/overlay/live/")) return "live";
+  if (pathname === "/pitside") return "pitside";
   if (pathname.startsWith("/overlay/preview/")) return "preview";
   return null;
 }

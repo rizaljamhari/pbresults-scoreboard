@@ -52,6 +52,8 @@ describe("overlay pages", () => {
     expect(overlayPageFromPath("/overlay/live")).toBe("live");
     expect(overlayPageFromPath("/overlay/preview/theme-a")).toBe("preview");
     expect(overlayPageFromPath("/admin/operations")).toBeNull();
+    expect(overlayPageFromPath("/pitside")).toBe("pitside");
+    expect(eventStreamUrl("/pitside")).toMatch(/^\/api\/events\?role=overlay&page=pitside&client=ov_/);
     expect(eventStreamUrl("/admin/operations")).toBe("/api/events");
     expect(eventStreamUrl("/overlay/live")).toMatch(/^\/api\/events\?role=overlay&page=live&client=ov_/);
   });

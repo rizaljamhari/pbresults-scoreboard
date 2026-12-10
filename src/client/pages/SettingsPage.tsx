@@ -25,6 +25,7 @@ import { confirmAction } from "../confirm";
 const SECTIONS = [
   { id: "set-feed", label: "Scores" },
   { id: "set-brand", label: "Branding" },
+  { id: "set-pitside", label: "Pit TV" },
   { id: "set-uploads", label: "Uploads" }
 ] as const;
 
@@ -140,11 +141,11 @@ export function SettingsPage() {
     showToast({ kind: "info", message: "Changes discarded.", durationMs: 1800 });
   }
 
-  async function handleUploadBrandLogo(file: File) {
+  async function handleUploadLogo(file: File, field: "brandLogoAssetId" | "pitsideLogoAssetId") {
     try {
       const result = await api.uploadAsset(file);
       assets.setData([result.asset, ...(assets.data ?? []).filter((asset) => asset.id !== result.asset.id)]);
-      patch({ brandLogoAssetId: result.asset.id });
+      patch({ [field]: result.asset.id });
     } catch (error) {
       showToast({ kind: "error", message: error instanceof Error ? error.message : "Failed to upload the logo." });
     }
@@ -448,7 +449,7 @@ export function SettingsPage() {
                       value={draft.brandLogoAssetId}
                       assets={assets.data ?? []}
                       onChange={(brandLogoAssetId) => patch({ brandLogoAssetId })}
-                      onUpload={(file) => void handleUploadBrandLogo(file)}
+                      onUpload={(file) => void handleUploadLogo(file, "brandLogoAssetId")}
                       align="end"
                     />
                   </SettingRow>
@@ -464,6 +465,53 @@ export function SettingsPage() {
                       checked={draft.brandPoweredBy}
                       disabled={!draft.brandName.trim()}
                       onChange={(brandPoweredBy) => patch({ brandPoweredBy })}
+                    />
+                  </SettingRow>
+                </div>
+              </section>
+
+              <section className="pba-set-group" id="set-pitside">
+                <h2>Pit TV</h2>
+                <div className="pba-surface">
+                  <SettingRow title="Logo" hint="Shown on the pit TVs at /pitside. Leave empty to use the event logo of the theme on air.">
+                    <AssetLibraryPicker
+                      label="Pit TV logo"
+                      value={draft.pitsideLogoAssetId}
+                      assets={assets.data ?? []}
+                      onChange={(pitsideLogoAssetId) => patch({ pitsideLogoAssetId })}
+                      onUpload={(file) => void handleUploadLogo(file, "pitsideLogoAssetId")}
+                      align="end"
+                    />
+                  </SettingRow>
+                  <SettingRow title="Left side colour" hint="The left team's score and glow. Colours stay on their side when teams switch ends." htmlFor="set-pitside-left">
+                    <input
+                      id="set-pitside-left"
+                      className="pba-input pba-input--color"
+                      type="color"
+                      value={draft.pitsideLeftColor}
+                      onChange={(event) => patch({ pitsideLeftColor: event.target.value })}
+                    />
+                  </SettingRow>
+                  <SettingRow title="Right side colour" hint="The right team's score and glow." htmlFor="set-pitside-right">
+                    <input
+                      id="set-pitside-right"
+                      className="pba-input pba-input--color"
+                      type="color"
+                      value={draft.pitsideRightColor}
+                      onChange={(event) => patch({ pitsideRightColor: event.target.value })}
+                    />
+                  </SettingRow>
+                  <SettingRow
+                    title="Sponsor line"
+                    hint="A quiet line along the bottom, e.g. “Powered by Goro And Friends · malaysiapb.com”. Text after “by” shows brighter. Leave empty to hide it."
+                    htmlFor="set-pitside-credit"
+                  >
+                    <input
+                      id="set-pitside-credit"
+                      className="pba-input"
+                      maxLength={120}
+                      value={draft.pitsideCredit}
+                      onChange={(event) => patch({ pitsideCredit: event.target.value })}
                     />
                   </SettingRow>
                 </div>

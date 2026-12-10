@@ -1,0 +1,70 @@
+import { useEffect, useState } from "react";
+import { useAppEvents } from "../appEvents";
+import { useAssets, useLiveState, useRuntimeVersionWatcher, useSettings, useTeams, useTheme } from "../hooks";
+import { ScaledCanvasFrame } from "../components/ScaledCanvasFrame";
+import { PitsideScreen } from "../components/pitside/PitsideScreen";
+import { useOverlayReporter } from "../overlayReporter";
+import "../pitside.css";
+
+/** How long the scoreboard must be unreachable before the pit TVs say so; one missed poll never flashes it. */
+export const RECONNECTING_AFTER_MS = 5_000;
+
+/** The pit TV screen. Same live data as the overlay; its own fixed layout. */
+export function PitsidePage() {
+  useRuntimeVersionWatcher();
+  const settings = useSettings();
+  const live = useLiveState(true, settings.data?.pollIntervalMs);
+  const assets = useAssets();
+  const teams = useTeams();
+  // The on-air theme, for its event logo; refreshed when a theme is saved or put on air.
+  const theme = useTheme(settings.data?.publishedThemeId ?? undefined, true);
+  const appEvents = useAppEvents();
+  useOverlayReporter("pitside", null, live.data);
+
+  // The server lost the feed, or this TV lost the server (stream down and the fallback poll failing too).
+  const unreachable =
+    live.data?.sourceStatus === "error" ||
+    live.data?.sourceStatus === "paused" ||
+    (appEvents?.connectionState === "disconnected" && Boolean(live.error));
+  const reconnecting = useHeldFor(unreachable, RECONNECTING_AFTER_MS);
+  const inset = edgeInsetFromUrl();
+
+  return (
+    <div className="pitside-page">
+      <ScaledCanvasFrame width={1920} height={1080} className="pitside-frame" mode="contain">
+        <div className="pitside-inset" style={inset ? { transform: `scale(${1 - (2 * inset) / 100})` } : undefined}>
+          {settings.data ? (
+            <PitsideScreen
+              live={live.data}
+              reconnecting={reconnecting}
+              settings={settings.data}
+              themeEventLogoAssetId={theme.data?.components.eventLogo.assetId ?? null}
+              assets={assets.data ?? []}
+              teams={teams.data ?? []}
+            />
+          ) : null}
+        </div>
+      </ScaledCanvasFrame>
+    </div>
+  );
+}
+
+/** True once `value` has stayed true for `ms`; false again as soon as it is false. */
+function useHeldFor(value: boolean, ms: number) {
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    if (!value) {
+      setHeld(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setHeld(true), ms);
+    return () => window.clearTimeout(timer);
+  }, [value, ms]);
+  return held;
+}
+
+/** `/pitside?inset=3`: percent kept clear on every side, for a TV that crops the picture. */
+function edgeInsetFromUrl() {
+  const value = Number(new URLSearchParams(window.location.search).get("inset"));
+  return Number.isFinite(value) ? Math.min(10, Math.max(0, value)) : 0;
+}

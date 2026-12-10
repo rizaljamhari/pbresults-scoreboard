@@ -21,7 +21,8 @@ export const OVERLAY_VERSION_GRACE_MS = 30_000;
 
 const timestamp = z.string().max(40);
 
-export const overlayPageSchema = z.enum(["live", "preview"]);
+/** "pitside" is a pit TV (/pitside); it is listed but never counts toward the live overlay's health. */
+export const overlayPageSchema = z.enum(["live", "preview", "pitside"]);
 
 export const overlayReportSchema = z.object({
   clientId: z.string().min(8).max(64),

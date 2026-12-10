@@ -18,6 +18,7 @@ export type RawLiveState = {
   round?: number;
   sidesSwitched?: number;
   secondGame?: false | RawTeam[];
+  secondGameTimer?: RawTimer;
   breakTimer?: RawTimer;
   gameTimer?: RawTimer;
   mainGame?: RawTeam[];
@@ -166,6 +167,7 @@ export function normalizeLiveState(
     round: Number(raw?.round ?? 0),
     sidesSwitched,
     secondGame: Array.isArray(raw?.secondGame) ? raw.secondGame.map(sanitizeTeam) : false,
+    secondGameTimer: raw?.secondGameTimer ? sanitizeTimer(raw.secondGameTimer) : null,
     homeTeam,
     awayTeam,
     displayLeftTeam: leftTeam,

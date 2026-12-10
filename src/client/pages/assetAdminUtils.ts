@@ -48,7 +48,7 @@ export function usageOwnerName(usage: AssetUsage): string {
 
 /** Where inside its theme or team the asset sits, in the words the editor uses. */
 export function usagePlace(usage: AssetUsage): string {
-  if (usage.kind === "branding") return "App logo";
+  if (usage.kind === "branding") return usage.place === "pitside" ? "Pit TV logo" : "App logo";
   if (usage.kind === "team") {
     return usage.slot === "primary" ? "Logo" : "Alternate logo";
   }
@@ -72,7 +72,7 @@ export function usagePlace(usage: AssetUsage): string {
 }
 
 export function usageHref(usage: AssetUsage): string {
-  if (usage.kind === "branding") return "/admin/settings#set-brand";
+  if (usage.kind === "branding") return usage.place === "pitside" ? "/admin/settings#set-pitside" : "/admin/settings#set-brand";
   return usage.kind === "theme" ? `/admin/themes/${usage.themeId}` : `/admin/teams/${usage.teamId}`;
 }
 

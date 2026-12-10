@@ -313,9 +313,12 @@ export function computeAssetUsageIndex(): Map<string, AssetUsage[]> {
       });
     }
   }
-  const brandLogoAssetId = getSettings().brandLogoAssetId;
+  const { brandLogoAssetId, pitsideLogoAssetId } = getSettings();
   if (brandLogoAssetId) {
     add(brandLogoAssetId, { kind: "branding" });
+  }
+  if (pitsideLogoAssetId) {
+    add(pitsideLogoAssetId, { kind: "branding", place: "pitside" });
   }
   return index;
 }
@@ -1600,8 +1603,12 @@ function clearAssetReferences(assetId: string): { clearedThemeIds: string[]; cle
     }
   }
   const settings = getSettings();
-  if (settings.brandLogoAssetId === assetId) {
-    updateSettings({ ...settings, brandLogoAssetId: null });
+  if (settings.brandLogoAssetId === assetId || settings.pitsideLogoAssetId === assetId) {
+    updateSettings({
+      ...settings,
+      brandLogoAssetId: settings.brandLogoAssetId === assetId ? null : settings.brandLogoAssetId,
+      pitsideLogoAssetId: settings.pitsideLogoAssetId === assetId ? null : settings.pitsideLogoAssetId
+    });
   }
   return { clearedThemeIds, clearedTeamIds };
 }

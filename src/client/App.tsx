@@ -4,6 +4,7 @@ import { AssetsPage } from "./pages/AssetsPage";
 import { MaintenancePage } from "./pages/MaintenancePage";
 import { MatchesPage } from "./pages/MatchesPage";
 import { OverlayPage } from "./pages/OverlayPage";
+import { PitsidePage } from "./pages/PitsidePage";
 import { OperationsPage } from "./pages/OperationsPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { TeamsPage } from "./pages/TeamsPage";
@@ -15,6 +16,7 @@ export function App() {
     <Routes>
       <Route path="/overlay/live" element={<OverlayPage mode="live" />} />
       <Route path="/overlay/preview/:id" element={<OverlayPage mode="preview" />} />
+      <Route path="/pitside" element={<PitsidePage />} />
       <Route path="/" element={<AppShell />}>
         <Route index element={<Navigate to="admin/operations" replace />} />
         <Route path="admin/operations" element={<OperationsPage />} />

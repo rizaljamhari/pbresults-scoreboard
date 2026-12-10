@@ -641,6 +641,12 @@
   color: var(--ad-faint);
 }
 
+.pba-input--color {
+  width: 56px;
+  padding: 3px;
+  cursor: pointer;
+}
+
 .pba-input:focus,
 .pba-select:focus,
 .pba-textarea:focus {

@@ -21,7 +21,11 @@ const sample: AppSettings = {
   updateAutoDownload: false,
   brandName: "",
   brandLogoAssetId: null,
-  brandPoweredBy: true
+  brandPoweredBy: true,
+  pitsideLogoAssetId: null,
+  pitsideLeftColor: "#e23b3b",
+  pitsideRightColor: "#2f7bf5",
+  pitsideCredit: ""
 };
 
 describe("settingsFormUtils", () => {
@@ -39,7 +43,11 @@ describe("settingsFormUtils", () => {
       autoRemoveBackgroundUploads: true,
       brandName: "",
       brandLogoAssetId: null,
-      brandPoweredBy: true
+      brandPoweredBy: true,
+      pitsideLogoAssetId: null,
+      pitsideLeftColor: "#e23b3b",
+      pitsideRightColor: "#2f7bf5",
+      pitsideCredit: ""
     });
   });
 
@@ -50,6 +58,7 @@ describe("settingsFormUtils", () => {
     expect(areSettingsEqual(sample, { ...sample, brandName: "Media Crew" })).toBe(false);
     expect(areSettingsEqual(sample, { ...sample, brandLogoAssetId: "asset-1" })).toBe(false);
     expect(areSettingsEqual(sample, { ...sample, brandPoweredBy: false })).toBe(false);
+    expect(areSettingsEqual(sample, { ...sample, pitsideCredit: "Powered by Goro And Friends" })).toBe(false);
     expect(areSettingsEqual(sample, { ...sample, liveSource: "manual" })).toBe(false);
     expect(areSettingsEqual(sample, { ...sample, manualTimeoutSeconds: 90 })).toBe(false);
     const changedElsewhere: AppSettings = { ...sample, publishedThemeId: "theme-2", pollEnabled: false, updateAutoDownload: true };

@@ -960,7 +960,12 @@ export const settingsSchema = z.object({
   brandName: z.string().trim().max(40).default(""),
   brandLogoAssetId: z.string().nullable().default(null),
   /** Shows "Powered by PBResults Scoreboard" under a custom name. */
-  brandPoweredBy: z.boolean().default(true)
+  brandPoweredBy: z.boolean().default(true),
+  /** Pit TV screen (/pitside): its logo (overrides the on-air theme's event logo), side colours and sponsor line. */
+  pitsideLogoAssetId: z.string().nullable().default(null),
+  pitsideLeftColor: z.string().regex(/^#[0-9a-f]{6}$/i).default("#e23b3b"),
+  pitsideRightColor: z.string().regex(/^#[0-9a-f]{6}$/i).default("#2f7bf5"),
+  pitsideCredit: z.string().trim().max(120).default("")
 });
 
 export const DEFAULT_APP_NAME = "PBResults Scoreboard";
@@ -1114,6 +1119,8 @@ export const normalizedLiveStateSchema = z.object({
   round: z.number(),
   sidesSwitched: z.number(),
   secondGame: z.union([z.boolean(), z.array(teamSchema)]),
+  /** The second field's game clock. PBResults sends it beside `secondGame`, not inside it. */
+  secondGameTimer: timerSchema.nullable().optional(),
   homeTeam: teamSchema,
   awayTeam: teamSchema,
   displayLeftTeam: teamSchema,
@@ -1201,7 +1208,9 @@ export const assetUsageSchema = z.discriminatedUnion("kind", [
     slot: z.enum(["primary", "alternate"])
   }),
   z.object({
-    kind: z.literal("branding")
+    kind: z.literal("branding"),
+    /** Absent for the app logo. */
+    place: z.literal("pitside").optional()
   })
 ]);
 
@@ -1368,7 +1377,11 @@ export const defaultSettings: AppSettings = {
   updateAutoDownload: false,
   brandName: "",
   brandLogoAssetId: null,
-  brandPoweredBy: true
+  brandPoweredBy: true,
+  pitsideLogoAssetId: null,
+  pitsideLeftColor: "#e23b3b",
+  pitsideRightColor: "#2f7bf5",
+  pitsideCredit: ""
 };
 
 export function createThemeId(prefix = "theme"): string {

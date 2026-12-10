@@ -1,0 +1,359 @@
+/* Pit TV screen (/pitside). Scoped under .pitside-*; never imports or relies on admin styles. Layout in 1920×1080 px. */
+
+.pitside-page {
+  display: grid;
+  place-items: center;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: #000;
+}
+
+.pitside-frame {
+  width: 100vw;
+  height: 100vh;
+  display: grid;
+  place-items: center;
+}
+
+/* Edge inset for TVs that crop the picture: the whole picture shrinks evenly around its centre. */
+.pitside-inset {
+  width: 1920px;
+  height: 1080px;
+  transform-origin: center;
+}
+
+.pitside-stage {
+  --pit-ink: #f4f5f7;
+  --pit-dim: #8b919c;
+  --pit-amber: #f5b301;
+  position: relative;
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+  background: #07090d;
+  color: var(--pit-ink);
+  font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.pitside-stage img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* Two side-coloured glows and a vignette. */
+.pitside-ambient {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle 750px at 50px 330px, color-mix(in srgb, var(--pit-left) 20%, transparent), transparent 62%),
+    radial-gradient(circle 750px at 1870px 1000px, color-mix(in srgb, var(--pit-right) 20%, transparent), transparent 62%);
+}
+
+.pitside-ambient::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.55) 100%);
+}
+
+/* ---------- Board ---------- */
+.pitside-board {
+  position: absolute;
+  inset: 0;
+}
+
+.pitside-score {
+  position: absolute;
+  top: 48px;
+  width: 230px;
+  height: 200px;
+  border-radius: 18px;
+  display: grid;
+  place-items: center;
+  font-size: 190px;
+  line-height: 1;
+  color: #fff;
+  text-shadow: 0 4px 0 rgba(0, 0, 0, 0.18);
+}
+
+.pitside-score.is-left {
+  left: 48px;
+  background: var(--pit-left);
+}
+
+.pitside-score.is-right {
+  right: 48px;
+  background: var(--pit-right);
+}
+
+.pitside-name {
+  position: absolute;
+  top: 48px;
+  width: 520px;
+  height: 200px;
+  display: flex;
+  align-items: center;
+  font-size: 132px;
+  line-height: 0.95;
+  letter-spacing: 0.02em;
+}
+
+.pitside-name.is-left {
+  left: 304px;
+}
+
+.pitside-name.is-right {
+  right: 304px;
+  text-align: right;
+}
+
+/* A name's text: one line that shrinks, then two lines, then an ellipsis. Sized by PitsideName. */
+.pitside-fit {
+  display: block;
+  width: 100%;
+  max-height: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pitside-fit.is-two-lines {
+  white-space: normal;
+}
+
+.pitside-evlogo {
+  position: absolute;
+  top: 58px;
+  left: 870px;
+  width: 180px;
+  height: 180px;
+}
+
+.pitside-tlogo {
+  position: absolute;
+  top: 330px;
+  width: 420px;
+  height: 420px;
+}
+
+.pitside-tlogo.is-left {
+  left: 80px;
+}
+
+.pitside-tlogo.is-right {
+  right: 80px;
+}
+
+.pitside-tlogo svg,
+.pitside-f2-logo svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Second field: full size but muted (grey text, dimmed logos, tinted chips) so it never competes with the main board. */
+.pitside-field2 {
+  position: absolute;
+  left: 48px;
+  right: 48px;
+  top: 836px;
+  height: 150px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.035);
+  display: grid;
+  grid-template-columns: 112px 1fr 104px 230px 104px 1fr 112px;
+  align-items: center;
+  column-gap: 24px;
+  padding: 0 36px;
+  font-size: 80px;
+  line-height: 1;
+  color: #9aa0aa;
+}
+
+.pitside-f2-name {
+  display: flex;
+  align-items: center;
+  height: 140px;
+  min-width: 0;
+  line-height: 0.95;
+}
+
+.pitside-f2-name.is-right {
+  text-align: right;
+}
+
+.pitside-f2-logo {
+  width: 112px;
+  height: 112px;
+  opacity: 0.75;
+}
+
+.pitside-f2-score {
+  height: 104px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  font-size: 84px;
+  color: #e6e8ec;
+}
+
+.pitside-f2-score.is-left {
+  background: color-mix(in srgb, var(--pit-left) 38%, transparent);
+}
+
+.pitside-f2-score.is-right {
+  background: color-mix(in srgb, var(--pit-right) 38%, transparent);
+}
+
+.pitside-f2-clock {
+  text-align: center;
+  color: #c9ccd2;
+}
+
+/* Sponsor line: one quiet line under the board. */
+.pitside-credit {
+  position: absolute;
+  left: 48px;
+  right: 48px;
+  top: 1004px;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  font-size: 34px;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--pit-dim);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.pitside-credit b {
+  font-weight: 700;
+  color: #e6e8ec;
+}
+
+.pitside-credit.is-large {
+  position: static;
+  height: auto;
+  font-size: 48px;
+}
+
+/* ---------- Clock ---------- */
+.pitside-clock {
+  position: absolute;
+  left: 560px;
+  top: 300px;
+  width: 800px;
+  height: 500px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+/* In a break the block is taller than its box; nothing may shrink (the rule would vanish). */
+.pitside-clock > * {
+  flex-shrink: 0;
+}
+
+.pitside-digits {
+  font-size: 300px;
+  line-height: 0.9;
+  letter-spacing: 0.01em;
+}
+
+.pitside-clock.is-urgent .pitside-digits {
+  color: #ff4d4d;
+}
+
+.pitside-rule {
+  width: 420px;
+  height: 4px;
+  margin: 18px 0 22px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.pitside-label {
+  font-size: 104px;
+  line-height: 1;
+  letter-spacing: 0.16em;
+  padding-left: 0.16em;
+}
+
+.pitside-label.is-game {
+  color: #ff5a4e;
+}
+
+.pitside-label.is-break {
+  color: #9fe3b0;
+}
+
+/* In a break the game clock is paused; players still need to know how much game time is left. */
+.pitside-gameleft {
+  margin-top: 26px;
+  font-size: 66px;
+  line-height: 1;
+  letter-spacing: 0.12em;
+  color: var(--pit-dim);
+}
+
+.pitside-gameleft b {
+  margin-left: 0.3em;
+  letter-spacing: 0.02em;
+  color: #fff;
+}
+
+/* ---------- Idle and reconnecting ---------- */
+.pitside-idle {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 56px;
+}
+
+.pitside-stage .pitside-idle-logo {
+  width: 520px;
+  height: 520px;
+}
+
+/* No stale numbers while reconnecting: a frozen clock reads as "time stopped". */
+.pitside-status {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  font-size: 64px;
+  letter-spacing: 0.12em;
+  color: #e6e8ec;
+}
+
+.pitside-status i {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--pit-amber);
+  animation: pitside-blink 1.2s ease-in-out infinite;
+}
+
+@keyframes pitside-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pitside-status i {
+    animation: none;
+  }
+}

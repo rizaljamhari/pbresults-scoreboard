@@ -558,6 +558,8 @@ const CONNECTION_COPY: Record<OverlayClient["connection"], string> = {
   closed: "closed"
 };
 
+const PAGE_LABEL: Record<OverlayClient["page"], string> = { live: "Live", preview: "Preview", pitside: "Pit TV" };
+
 /** Every page showing the overlay: what it renders and when it last reported. */
 function OverlayPages({ state, now }: { state: OverlayState | null; now: number }) {
   if (!state) {
@@ -594,7 +596,7 @@ function OverlayPages({ state, now }: { state: OverlayState | null; now: number 
               <div>
                 <div className="pba-overlay-page-head">
                   <b>
-                    {client.page === "live" ? "Live" : "Preview"} · {client.local ? "This computer" : client.remoteAddress}
+                    {PAGE_LABEL[client.page]} · {client.local ? "This computer" : client.remoteAddress}
                   </b>
                   <span className="pba-hint">{status}</span>
                 </div>

@@ -4,7 +4,9 @@ import { resolve } from "node:path";
 const root = process.cwd();
 const overlayFiles = [
   "src/client/pages/OverlayPage.tsx",
-  "src/client/components/OverlayRenderer.tsx"
+  "src/client/components/OverlayRenderer.tsx",
+  "src/client/pages/PitsidePage.tsx",
+  "src/client/components/pitside/PitsideScreen.tsx"
 ];
 
 const variantPrefixPattern = /^(?:sm:|md:|lg:|xl:|2xl:|hover:|focus:|focus-visible:|active:|disabled:)+/;

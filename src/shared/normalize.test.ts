@@ -41,6 +41,18 @@ describe("normalizeLiveState", () => {
     expect(result.displayLeftTeamMatch.status).toBe("unmatched");
   });
 
+  it("keeps the second field's clock, which PBResults sends beside secondGame", () => {
+    const result = normalizeLiveState({
+      secondGame: [
+        { name: "RACUN", score: 0 },
+        { name: "CHAOS", score: 1 }
+      ],
+      secondGameTimer: { value: 172, state: 0 }
+    });
+    expect(result.secondGameTimer).toEqual({ value: 172, state: 0 });
+    expect(normalizeLiveState({ secondGame: false }).secondGameTimer).toBeNull();
+  });
+
   it("maps towel events from top-level state", () => {
     const towel1 = normalizeLiveState({
       state: "TOWEL1",

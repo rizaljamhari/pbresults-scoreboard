@@ -14,7 +14,11 @@ export const settingsFormFields = [
   "autoRemoveBackgroundUploads",
   "brandName",
   "brandLogoAssetId",
-  "brandPoweredBy"
+  "brandPoweredBy",
+  "pitsideLogoAssetId",
+  "pitsideLeftColor",
+  "pitsideRightColor",
+  "pitsideCredit"
 ] as const satisfies ReadonlyArray<keyof AppSettings>;
 
 export type SettingsDraft = Pick<AppSettings, (typeof settingsFormFields)[number]>;
