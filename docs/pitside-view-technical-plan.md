@@ -1,6 +1,6 @@
 # Pitside View
 
-Status: planned · 2026-12-10
+Status: implemented · 2026-12-10
 
 A second screen the app serves: a full-screen scoreboard for the TVs in the home and away player pits, so players don't have to read the field scoreboard. It shows the same match as the stream overlay. Towel, base hit, winner and timeout each play a short full-screen animation, in the spirit of a bowling-alley "strike" screen.
 

@@ -4,11 +4,13 @@ Browser-based scoreboard control, team resolution, and overlay tooling for [PBRe
 
 This project is built for paintball broadcast workflows where PBResults provides the upstream `/live` data and the overlay is consumed as a browser source in tools like vMix. Events that don't run PBResults can score by hand instead (see [Running without PBResults](./SETUP.md#running-without-pbresults)).
 
+![Live scoreboard overlay on air: MBPJ Impact theme, RACUN NUSANTARA 1–1 CHAOS BANDITS](./docs/images/readme/overlay-hero.png)
+
 ## Why this exists
 
 The default PBResults scoreboard is too basic for broadcast use and does not offer much flexibility in look and feel.
 
-![Default scoreboard example](./docs/images/default-scoreboard-example.png)
+![The stock PBResults scoreboard](./docs/images/default-scoreboard-example.png)
 
 This project exists to add:
 
@@ -16,7 +18,22 @@ This project exists to add:
 - stronger broadcast presentation
 - team logo handling
 - live operator resolution for difficult team names
+- a full-screen scoreboard for the TVs in the player pits
 - a workflow that fits real event production instead of a fixed stock scoreboard
+
+## Important URLs
+
+The server listens on port `3000` by default (set `PORT` to change it). Replace `localhost` with the PC's network address to open a page from another device, such as a pit TV.
+
+| URL | What it is | Who uses it |
+|---|---|---|
+| `http://localhost:3000/admin/operations` | Live control: on-air preview, team names, operator text, checks | Operator, during the event |
+| `http://localhost:3000/overlay/live` | The broadcast scoreboard, 1920 × 1080, transparent | vMix or OBS browser source |
+| `http://<this-pc>:3000/pitside` | Full-screen scoreboard for the pit TVs; add `?inset=3` for a TV that crops its edges | The TVs in the home and away pits |
+| `/overlay/preview/:themeId` | A theme rendered with live data before it goes on air | Designer |
+| `/admin/themes`, `/admin/teams`, `/admin/matches`, `/admin/assets` | Setup: themes, team list and logos, match lists, uploaded images | Before the event |
+| `/admin/settings`, `/admin/maintenance` | Score source, feed address, branding; backups, updates, remote access | Before the event |
+| `/api/health`, `/api/live` | Quick checks: the server is up, and what the feed is sending | Troubleshooting |
 
 ## Visual tour
 
@@ -24,13 +41,36 @@ This project exists to add:
 
 The live control page keeps the on-air scoreboard, team matches, operator text, and production checks in one view.
 
-![Revamped Operations page showing the on-air scoreboard strip and live controls](./docs/images/admin-operations-example.png)
+![Operations page with the on-air scoreboard, team names, operator text and checks](./docs/images/readme/admin-operations.png)
 
 ### Theme editor
 
 Design directly on the broadcast frame, adjust the selected piece in Properties, and switch between live and event preview states.
 
-![Revamped full-window theme editor with canvas, Properties, and Layers](./docs/images/theme-editor-example.png)
+![Full-window theme editor with canvas, Properties and Layers](./docs/images/readme/admin-editor.png)
+
+### Themes, teams and matches
+
+| Themes | Teams |
+|---|---|
+| ![Theme gallery with live previews and the theme on air](./docs/images/readme/admin-themes.png) | ![Team list with logos, scoreboard names and match names](./docs/images/readme/admin-teams.png) |
+
+![Match list from a schedule PDF, with turn groups and best-of per game](./docs/images/readme/admin-matches.png)
+
+### Pit TV
+
+A full-screen scoreboard for the TVs in the player pits, at `/pitside`. It follows the same match as the stream overlay, shows the match on the other field, and makes the break unmistakable.
+
+| Game | Break |
+|---|---|
+| ![Pit TV during play: scores, team names and logos, the game clock](./docs/images/readme/pit-game.jpg) | ![Pit TV in a break: green break clock, game time left above it](./docs/images/readme/pit-break.jpg) |
+
+Towel, base hit, winner and timeout each play a short full-screen animation, and play starting gets its own.
+
+| Winner | Play starts |
+|---|---|
+| ![Winner animation with confetti, the team logo and the final score](./docs/images/readme/pit-winner.gif) | ![Break ends: the clock punches in and GAME stamps](./docs/images/readme/pit-play-start.gif) |
+| ![Base hit: a paint splat behind the team logo](./docs/images/readme/pit-base.jpg) | ![Towel: a gloved hand waves a white flag with the team logo](./docs/images/readme/pit-towel.jpg) |
 
 ## What it does
 
@@ -40,6 +80,7 @@ Design directly on the broadcast frame, adjust the selected piece in Properties,
 - lets you build and publish scoreboard themes in a full-window visual editor with snapping, layers, and preview states
 - supports designer-created free text and image layers
 - exposes operator-controlled text with explicit Take and Reset actions during live production
+- drives full-screen pit TVs with the live score, the other field's match, and animations for towel, base, winner and timeout
 - manages team registry, aliases, and learned live match names
 - resolves uncertain or truncated live team names during production
 - exports/imports full app state, teams, and themes
@@ -56,6 +97,7 @@ Design directly on the broadcast frame, adjust the selected piece in Properties,
   - switch sides: automatic in a best-of after a set with a point (the teams and scores swap ends; a set on time keeps them), plus a Switch sides button for corrections
   - with a match list in use: Next match loads the next scheduled game's teams; a best-of series keeps one running score across its sets (only the clock resets); games in a turn group take turns (set 1 of each, then set 2, ...), with groups set per game on the Matches page and best-of series grouped by division and stage by default; a series level after its last set goes to overtime, then a one-on-one, in turn with the rest of its turn group (score kept, next point wins)
   - feed, theme, and team readiness checks
+  - Pit TV: animations on or off, test animations, edge fit for TVs that crop
 - `/admin/themes`
   - theme gallery with live previews and Put on air
   - full-window theme editor with Properties, Layers, and Preview as controls
@@ -64,12 +106,16 @@ Design directly on the broadcast frame, adjust the selected piece in Properties,
 - `/admin/matches`
   - match lists from schedule PDFs (Malaysia Paintball Hub layout), one per day, with the one manual scoring follows
   - link the schedule's team names to the team list, fill knockout teams, set best-of and turn groups per game
+- `/admin/assets`
+  - uploaded logos and images used by themes and teams
 - `/admin/settings`
-  - score source (PBResults feed or manual), feed address and check interval, manual clock lengths (game, break, timeout, overtime, one-on-one), branding, upload preferences (saved together)
+  - score source (PBResults feed or manual), feed address and check interval, manual clock lengths (game, break, timeout, overtime, one-on-one), branding, pit TV options, upload preferences (saved together)
 - `/admin/maintenance`
   - backup and restore, software updates, remote access (each action applies right away)
 - `/overlay/live`
   - live overlay output for OBS/vMix/browser source use
+- `/pitside`
+  - full-screen scoreboard for the pit TVs (16:9, scaled to fit any TV)
 
 ## Tech stack
 
@@ -211,3 +257,11 @@ Versioning convention:
   - implementation-grade plan for managed Windows portable updates and rollback
 - [docs/remote-access-technical-plan.md](./docs/remote-access-technical-plan.md)
   - implementation-grade plan for temporary ngrok remote access and its security boundary
+- [docs/pitside-view-technical-plan.md](./docs/pitside-view-technical-plan.md)
+  - the pit TV screen: layout, live updates, animations, and Operations controls
+- [docs/rehearsal-mode-technical-plan.md](./docs/rehearsal-mode-technical-plan.md)
+  - testing the real overlay with a simulated match before doors open
+- [docs/overlay-health-technical-plan.md](./docs/overlay-health-technical-plan.md)
+  - how Operations knows the live overlay is connected and rendering
+- [docs/theme-ai-assistant-technical-plan.md](./docs/theme-ai-assistant-technical-plan.md)
+  - describing a theme change in words, reviewing it, and applying it
