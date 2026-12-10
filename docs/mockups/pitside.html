@@ -252,34 +252,6 @@
   .winner .final small { font-size: 64px; letter-spacing: .14em; opacity: .8; }
   .side-r.winner .final { flex-direction: row-reverse; }
 
-  /* Match change: both colours slam in and meet on a diagonal, the logos slide in, VS stamps on the seam. */
-  .fx.matchup { animation: fadeExit var(--dur) linear forwards; }
-  @keyframes fadeExit { 0%, 88% { opacity: 1; transform: none; } 100% { opacity: 0; transform: scale(1.04); } }
-  .matchup .panel { inset: 0; }
-  .matchup .panel.l { background: linear-gradient(115deg, var(--cl), color-mix(in srgb, var(--cl) 45%, #000));
-    clip-path: polygon(0 0, 56% 0, 44% 100%, 0 100%); animation: panelL .38s cubic-bezier(.7,0,.2,1) both; }
-  .matchup .panel.r { background: linear-gradient(115deg, color-mix(in srgb, var(--cr) 45%, #000), var(--cr));
-    clip-path: polygon(56% 0, 100% 0, 100% 100%, 44% 100%); animation: panelR .38s cubic-bezier(.7,0,.2,1) both; }
-  @keyframes panelL { from { transform: translateX(-100%); } }
-  @keyframes panelR { from { transform: translateX(100%); } }
-  .matchup .seam { left: 50%; top: -100px; bottom: -100px; width: 24px; margin-left: -12px; background: #fff;
-    box-shadow: 0 0 60px 20px rgba(255,255,255,.6); animation: seam .6s .34s ease-out both; }
-  @keyframes seam { 0% { opacity: 1; transform: rotate(12deg) scaleX(3); } 100% { opacity: 0; transform: rotate(12deg) scaleX(.4); } }
-  .matchup .content { animation: shake .4s .36s both; }
-  .matchup .kicker { left: 0; right: 0; top: 46px; text-align: center; font-size: 60px; letter-spacing: .3em; padding-left: .3em; color: #fff; opacity: .9;
-    animation: rise .4s .5s both; }
-  .matchup .side { position: absolute; display: flex; flex-direction: column; align-items: center; }
-  .matchup .side { top: 140px; width: 820px; gap: 30px; }
-  .matchup .side.l { left: 70px; animation: inL .55s .3s cubic-bezier(.25,1.4,.5,1) both; }
-  .matchup .side.r { right: 70px; animation: inR .55s .3s cubic-bezier(.25,1.4,.5,1) both; }
-  @keyframes inL { from { opacity: 0; transform: translateX(-520px); } }
-  @keyframes inR { from { opacity: 0; transform: translateX(520px); } }
-  .matchup .side > svg { width: 540px; height: 540px; filter: drop-shadow(0 20px 30px rgba(0,0,0,.4)); }
-  .fx .mname { text-align: center; color: #fff; line-height: .95; letter-spacing: .03em; }
-  .matchup .mname { width: 760px; font-size: 150px; }
-  .matchup .vs { left: 0; right: 0; top: 330px; display: flex; justify-content: center; }
-  .matchup .vs .big { font-size: 380px; text-shadow: 0 12px 0 rgba(0,0,0,.35); animation: stampVs .5s .6s cubic-bezier(.2,1.5,.4,1) both; }
-  @keyframes stampVs { 0% { opacity: 0; transform: scale(3) rotate(-16deg); } 100% { opacity: 1; transform: rotate(-6deg); } }
 
 
   /* Timeout: small, neutral */
@@ -314,7 +286,6 @@
     <button class="fire" data-play="winner:r">Winner · right</button>
     <button class="fire" data-play="timeout">Timeout</button>
     <button class="fire" data-play="deciding">Deciding point (base → winner)</button>
-    <button class="fire" data-play="matchup">Next match (VS)</button>
     <button data-play="clear">Clear</button>
   </div>
   <div class="g"><b>Data</b>
@@ -576,8 +547,8 @@ setInterval(() => {
 }, 1000);
 
 /* ---------- Animation player (mirrors the planned queue rules) ---------- */
-const PRIORITY = { winner: 4, matchup: 3.5, base: 3, towel: 2, timeout: 1 };
-const DURATION = { base: 3500, towel: 3000, winner: 4500, timeout: 2200, matchup: 3500 };
+const PRIORITY = { winner: 4, base: 3, towel: 2, timeout: 1 };
+const DURATION = { base: 3500, towel: 3000, winner: 4500, timeout: 2200 };
 let current = null, queue = [], endTimer = null;
 
 function play(moment) {
@@ -611,17 +582,10 @@ function start(m) {
       <div class="team"><span>${t.name}</span></div>
       <div class="final"><small>FINAL</small>${Math.max(S.score.l, S.score.r)}–${Math.min(S.score.l, S.score.r)}</div></div></div>`;
     startConfetti(c);
-  } else if (m.kind === "matchup") {
-    const nm = (x) => `<div class="mname"><span>${S.teams[x].name}</span></div>`;
-    fx.innerHTML = `<div class="panel l"></div><div class="panel r"></div><div class="seam"></div>
-      <div class="content"><div class="kicker">NOW PLAYING</div>
-        <div class="side l">${logoFor("l")}${nm("l")}</div><div class="side r">${logoFor("r")}${nm("r")}</div>
-        <div class="vs"><div class="big">VS</div></div></div>`;
   } else {
     fx.innerHTML = `<div class="dim"></div><div class="band"><div class="big">TIMEOUT</div></div>`;
   }
   fx.querySelectorAll(".team").forEach((el) => fitText(el, 230, 120));
-  fx.querySelectorAll(".matchup .mname").forEach((el) => fitText(el, 150, 90));
   stage.classList.add("fx-on");
   endTimer = setTimeout(end, DURATION[m.kind]);
 }
@@ -700,7 +664,6 @@ document.querySelectorAll("[data-play]").forEach((b) =>
     const v = b.dataset.play;
     if (v === "clear") return clearAll();
     if (v === "timeout") return play({ kind: "timeout" });
-    if (v === "matchup") { S.matchNo++; S.swapped = false; S.score = { l: 0, r: 0 }; renderBoard(); return play({ kind: "matchup" }); }
     if (v === "deciding") { clearAll(); start({ kind: "base", side: "l" }); queue = [{ kind: "winner", side: "l" }]; return; }
     const [kind, side] = v.split(":");
     play({ kind, side });

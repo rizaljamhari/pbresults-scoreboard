@@ -16,7 +16,7 @@ Reference: the stock pit screen in the brief (score, team name and logo per side
 | Look | A fixed, built-in layout. It is not part of the theme editor. A few settings: event logo, left colour, right colour. |
 | Hardware | Full-screen Chrome on a mini PC or laptop on the onsite LAN, 1920×1080 landscape. For venue TVs, a streaming stick running a kiosk browser (3.9). No native TV app. A light mode for smart-TV browsers comes later. |
 | Content | Team names (up to 8 characters from the tablet), logos, scores, the game or break clock with a GAME / BREAK / TIMEOUT label, the remaining game time during a break, and the second field's row (no label). |
-| Animations | Base hit, towel, winner, timeout and match change (VS intro). No switch-sides animation: sides flip every point (7.2). Built in code (CSS, plus canvas for confetti) from live names, logos and side colours. Uploaded clips come later. |
+| Animations | Base hit, towel, winner and timeout. No match-change or switch-sides animation: with two fields alternating, a new match can't be told apart reliably, and sides flip every point (7.2). Built in code (CSS, plus canvas for confetti) from live names, logos and side colours. Uploaded clips come later. |
 | Style | A slick stadium-screen style for base hit, towel and timeout. Arcade-level confetti and fireworks only for winner. |
 | Clock | Hidden while an animation plays (each ends by itself within about 4 s), then back. A setting, "Always show time during animation" (off by default), keeps it on a small plate at the bottom instead. |
 | Towel framing | Names the team that toweled ("FIVESTAR · TOWEL"). |
@@ -80,7 +80,7 @@ Out of scope for this build: per-pit views, players alive, round number, team co
 - The second field row reads `live.secondGame`. It is hidden when `secondGame` is `false`. **To verify against a real feed:** whether the second field's clock is in `secondGame[n].timer`. If it isn't, show only names and scores.
 - Clock label: `GAME` while the game clock runs, `BREAK` in a break, and `TIMEOUT` while a timeout is active (from `useTimeoutToken`). The clock pulses once per second in its last 10 s.
 - In a break or timeout the big clock shows the break time, and a smaller "GAME LEFT 06:42" line under the label shows the paused game clock (`live.gameTimer`), so players know how much game time remains. When the clock is kept during animations, this line stays in its plate. Hide the line when `gameTimer.value` is 0: after END, and in rehearsal breaks (which send 0), there is no game time to show. Manual scoring sends the real paused time.
-- Sponsor credit: one small, dimmed line under the second field strip, full width, centred. It hides behind animations with the rest of the board, and the idle screen repeats it larger under the event logo. The text comes from `pitsideCredit`; the line is hidden when that is empty.
+- Sponsor credit: one small, dimmed line under the second field strip, full width, centred. It hides behind animations with the rest of the board, and the idle screen repeats it larger under the event logo. The text comes from `pitsideCredit`; the line is hidden when that is empty. Everything after the first "by " (case-insensitive) is shown bright and the lead-in dimmed, as in the mockup; text without "by " is shown plainly in the bright style.
 - Font: a bold display face from the fonts already bundled with the app, picked at build time. No new download is needed offline.
 
 ### 3.3 Idle and degraded states
@@ -105,21 +105,20 @@ type PitsideMoment =
   | { kind: "base"; side: "left" | "right"; token: string }
   | { kind: "towel"; side: "left" | "right"; token: string }
   | { kind: "winner"; side: "left" | "right"; token: string }
-  | { kind: "timeout"; token: string }
-  | { kind: "matchup"; token: string };
+  | { kind: "timeout"; token: string };
 ```
 
 - **Base and towel** fire on the *transition* of `teamEvent` from `none` to a value, not for as long as it stays set. The token is `${teamEvent}:${round}:${sidesSwitched}:${left name}:${right name}` (round restarts for every match and the two fields alternate, so round and side alone repeat across games), so a reconnect or re-render never replays it. The side uses the same `sidesSwitched` rule as the overlay. The overlay keeps its towel card up for the whole time `teamEvent` is set; pitside plays once and then goes back to the scoreboard, because the clock matters more.
 - **Winner** fires when `completedMatch` first appears, using the same token as the overlay. A draw gets no winner animation.
 - **Timeout** reuses `useTimeoutToken`. The feed doesn't say which team called it, so the card is generic.
-- **Match change** fires when the main game's pair of team names (compared unordered, as the overlay's `samePairUnordered` does) was on neither field in the previous live state. The two fields swap the main game every point (7.2); when the new main pair was the previous `secondGame` pair, the board changes quietly with no animation. Nothing is stored beyond the previous state held in memory.
+- **Team changes** play nothing: a field swap, a new match or a side swap just updates the board. A new match can't be told apart from the fields alternating, because it first appears on the second field strip (7.2).
 - **Side swaps** play nothing. `sidesSwitched` flips every point, and the board simply shows the teams in their new order.
 - **Base** plays on the `BASE` state without waiting for the score. A base the referee doesn't count (seen once in 7.2) still plays; that is accepted, and the overlay behaves the same.
 - Move the shared pieces (`winnerSideFromSnapshot`, the side mapping and the completed-match token) out of `OverlayRenderer.tsx` into a small shared module, and import them in both places. The overlay's behaviour must not change.
 
 **Queue rules** (one player, in the same hook):
 
-- Priority: winner > match change > base > towel > timeout. A match change that arrives while the winner animation plays waits for it.
+- Priority: winner > base > towel > timeout.
 - When a base hit and the winner arrive together (the deciding point), the base animation plays first and the winner follows.
 - A new event of higher or equal priority cuts the current one short. A lower-priority event arriving during a higher one is dropped.
 - At most one event waits in the queue.
@@ -135,7 +134,6 @@ Animations take the whole screen and the clock fades out while one plays. With "
 | Towel | ~3 s | The toweled side's colour washes in with wind streaks blowing across. A gloved hand in a sleeve of the team's colour rises from the bottom edge and waves a large white flag carrying the team's logo. The letters of "TOWEL" blow in one by one, then the team name. No flash: quieter than base. |
 | Winner | ~4 s | A full burst: a white flash, the winner's colour with rays spinning out from their logo, the logo at hero size filling their half, "WINNER", the team name and the final score (winner's score first) filling the other half, plus canvas confetti and fireworks in the side colour, white and gold. |
 | Timeout | ~2 s | A band across the screen reading "TIMEOUT", in a neutral colour. |
-| Match change | ~3.5 s | "NOW PLAYING": both side colours slam in from their edges and meet on a diagonal seam with a white flash and a shake. Each new team's logo slides in large on its half with its name under it, and "VS" stamps onto the seam. |
 
 - Built with CSS keyframes, plus one `<canvas>` for winner confetti. No new dependency: write about a 100-line particle loop and don't pull in a confetti library.
 - Only `transform` and `opacity` are animated, so the TV PC's GPU does the work.
@@ -204,7 +202,7 @@ Rules for the page:
 A "Pitside" block on Operations:
 
 - **Animations** toggle, saved to `pitsideAnimations` through `PUT /api/settings`. Pages pick it up through the existing `settings.changed` event.
-- **Test** buttons for Base (left), Towel (right), Winner (left), Timeout and Match change. Each calls `POST /api/pitside/cue` `{ "cue": "test", "moment": "base", "side": "left" }`, and the server publishes a `pitside.cue` realtime event. Every connected pit TV plays it through the same queue, using the real current names and logos, or placeholders when there's no match.
+- **Test** buttons for Base (left), Towel (right), Winner (left) and Timeout. Each calls `POST /api/pitside/cue` `{ "cue": "test", "moment": "base", "side": "left" }`, and the server publishes a `pitside.cue` realtime event. Every connected pit TV plays it through the same queue, using the real current names and logos, or placeholders when there's no match.
 - **Clear** sends `{ "cue": "clear" }`, which stops the current animation and empties the queue.
 - **Connected screens:** add `"pitside"` to `overlayPageSchema`, and list pit clients the same way as overlay clients: browser, address, connected, lost or stale, and lag. Theme issues (`wrong-theme`, `outdated-theme`) don't apply to pitside and are skipped for it. Pit TVs must not count toward the "is vMix's overlay live" summary.
 
@@ -233,7 +231,7 @@ The screen is a web page, so anything that runs a modern browser full screen can
 
 ## 5. Tests
 
-- `usePitsideMoments.test.ts`: a towel or base transition fires once and not again while the state holds; the side follows `sidesSwitched`; the deciding point plays base then winner; a draw gets no winner; the first state after load fires nothing; a field alternation (main and second pairs trade places) plays nothing, and only a pair new to both fields is a match change; a `sidesSwitched` flip plays nothing; a reconnect with the same token doesn't replay; priority and dropping work.
+- `usePitsideMoments.test.ts`: a towel or base transition fires once and not again while the state holds; the side follows `sidesSwitched`; the deciding point plays base then winner; a draw gets no winner; the first state after load fires nothing; a field swap, a new pair of teams and a `sidesSwitched` flip all play nothing; a reconnect with the same token doesn't replay; priority and dropping work.
 - The shared-detection extraction: the existing `OverlayRenderer` tests pass unchanged.
 - `PitsideScreen` render tests: the second field row is hidden without `secondGame`; the idle screen shows on error; 8-character names fit their slot.
 - Settings schema: an old settings file without pitside fields parses with the defaults.
@@ -287,6 +285,6 @@ Recorded `/api/live/raw` four times a second during two short race-to-2 games on
 
 **Decided:**
 
-1. **Field alternation:** the board changes quietly. Only a pair that was on neither field plays the match-change animation.
+1. **Field alternation and new matches:** the board changes quietly. The match-change animation is dropped: a new match first appears on the second field strip, so it can't be told apart from the alternation without extra tracking, and that was judged not worth the risk.
 2. **Switch sides:** dropped, from the plan and the mockup.
 3. **Base that didn't count:** accepted. The base animation plays on the `BASE` state without waiting for the score.
