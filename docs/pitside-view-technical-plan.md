@@ -152,7 +152,7 @@ Plan a static HTML mockup of the layout and the base and winner animations (`doc
 Add these fields to `appSettingsSchema` in `src/shared/theme.ts`, with defaults so existing settings files still parse:
 
 ```ts
-pitsideLogoAssetId: z.string().nullable().default(null),   // falls back to brandLogoAssetId
+pitsideLogoAssetId: z.string().nullable().default(null),   // overrides the on-air theme's event logo
 pitsideLeftColor: z.string().default("#e23b3b"),
 pitsideRightColor: z.string().default("#2f7bf5"),
 pitsideAnimations: z.boolean().default(true),
@@ -188,7 +188,7 @@ Why not short polling: it would need the same reconnect and fallback care, add u
 Rules for the page:
 
 - **When to show "SCOREBOARD RECONNECTING"** (3.3), after 5 s of either: `sourceStatus` is `error` or `paused` (the server lost PBResults), or the stream is disconnected *and* the fallback `GET /api/live` is also failing (the TV lost the server). Don't judge by "no message for N seconds": manual scoring doesn't publish every second.
-- **The clock shows the feed's value as is**, like the overlay, so it never disagrees with the field scoreboard. With a 1 s server poll against a 1 s game clock, a second can occasionally be skipped or shown twice. If that is noticeable on the TVs, lower `pollIntervalMs` to 500 ms (an existing setting) instead of counting down locally.
+- **The clock behaves like the overlay's.** `useLiveState` already counts a running clock down between updates from the time since `fetchedAt`, and every new update corrects it, so the pit TV and the overlay always agree. If a second is occasionally skipped or shown twice on the TVs, lower `pollIntervalMs` to 500 ms (an existing setting).
 - **Detection runs on the client.** Each TV detects moments from the `live.state` sequence it receives (3.4); the server sends no "play base now" message. A TV that reconnects mid-event therefore plays nothing, which is what we want.
 
 **To check before building:**
