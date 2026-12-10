@@ -35,7 +35,7 @@ Out of scope for this build: per-pit views, players alive, round number, team co
 
 | Need | Existing piece |
 |---|---|
-| Live data on the page | `useLiveState` over the `/api/events` SSE stream, with REST fallback (`src/client/hooks`) |
+| Live data on the page | `useLiveState` over the `/api/events` SSE stream, with REST fallback (`src/client/hooks`); see 3.8 |
 | Towel and base hit | `live.teamEvent` (`towel-home`, `towel-away`, `base-home`, `base-away`) from `normalize.ts`. Note that `BASE1` maps to `base-away`, because a base hit is scored against the other side. |
 | Which screen side a home or away event is on | The `sidesSwitched` rule in `OverlayRenderer.tsx` (~line 836) |
 | Winner | The `completedMatch` and `winnerSideFromSnapshot` logic in `OverlayRenderer.tsx` (`state === "END"` in `BREAK`, higher score wins) |
@@ -168,6 +168,36 @@ The colours stay fixed to screen sides, not to home and away. When sides switch,
 Settings page: a "Pitside" section with an asset picker for the logo (the existing `AssetLibraryPicker`), two colour inputs, and the "Always show time during animation" switch. Add the new asset field to the asset-usage scan so the asset library shows where the logo is used and doesn't offer to delete it.
 
 **Edge inset (TV overscan).** Many TVs crop a few percent off every edge. First try the TV's own picture setting ("Just Scan", "Screen Fit", "16:9 Original"). When that isn't available, the edge inset shrinks the whole 1920×1080 picture evenly (16:9 kept) and centres it on black, so every element and animation moves in together; nothing is re-laid out. It changes live on every pit TV through the existing `settings.changed` event. A TV that crops differently from the others can override it with `/pitside?inset=3` in its URL. The control lives in the Operations Pitside block (a slider, 0 to 10 % in 0.5 % steps), next to a **Show edge guides** toggle that draws a frame on the very edge of the picture on all pit TVs (a `pitside.cue`, not stored), so the crew can raise the inset until the whole frame shows.
+
+### 3.8 How the screen gets updates
+
+**Decision: reuse the server-sent event stream the overlay already uses (`/api/events`), with the existing 1 s polling fallback. No new transport.**
+
+What is already there and why it fits:
+
+| Piece | Today | Pitside use |
+|---|---|---|
+| Push | The server polls PBResults every `pollIntervalMs` (1 s) and pushes each new state as `live.state` over SSE. Manual and rehearsal go through the same `LiveGate`. | A change reaches the TV within milliseconds of the server seeing it. Polling from the TV would add up to another second. |
+| First paint | Every new stream starts with a `system.snapshot` holding the current live state. | The page has data at once, and "first state after load fires nothing" (3.4) maps onto the snapshot. |
+| Reconnect | The stream sends `retry: 2000`, so the browser reconnects by itself after a server restart or Wi-Fi drop. A 15 s keep-alive comment stops idle connections being cut. | Nothing to add. |
+| Fallback | When the stream errors, `useLiveState` polls `GET /api/live` every `pollIntervalMs` until the stream is back. | Covers a TV browser whose stream gets stuck or closed. |
+| Updates and settings | `settings` change events make pages refetch; a new app version reloads open pages (`reloadForRuntime`). | Settings changes (colours, credit, edge inset) and app updates reach the TVs without anyone touching them. |
+| Connected screens | `/api/events?role=overlay&client=…&page=…` registers the page in the overlay registry. | Add `"pitside"` to `overlayPageSchema` and `overlayPageFromPath`, so Operations lists each pit TV. |
+| Cues | `overlay.cue` already pushes one-off commands. | Add a `pitside.cue` realtime event for test moments, clear and edge guides (3.7). Not stored; a TV that is offline simply misses it. |
+
+Why not short polling: it would need the same reconnect and fallback care, add up to a second of delay on top of the server's own poll, and could not carry the test cues. Two to four TVs on the LAN are no load either way (the hub allows 100 streams, and each `live.state` is a few kB per second).
+
+Rules for the page:
+
+- **When to show "SCOREBOARD RECONNECTING"** (3.3), after 5 s of either: `sourceStatus` is `error` or `paused` (the server lost PBResults), or the stream is disconnected *and* the fallback `GET /api/live` is also failing (the TV lost the server). Don't judge by "no message for N seconds": manual scoring doesn't publish every second.
+- **The clock shows the feed's value as is**, like the overlay, so it never disagrees with the field scoreboard. With a 1 s server poll against a 1 s game clock, a second can occasionally be skipped or shown twice. If that is noticeable on the TVs, lower `pollIntervalMs` to 500 ms (an existing setting) instead of counting down locally.
+- **Detection runs on the client.** Each TV detects moments from the `live.state` sequence it receives (3.4); the server sends no "play base now" message. A TV that reconnects mid-event therefore plays nothing, which is what we want.
+
+**To check before building:**
+
+- Does the client move the connection state back to "open" when the browser reconnects the stream by itself, so the fallback polling stops? Read `appEvents.tsx` and test by restarting the server with a pit page open.
+- If the server answers the stream with an error status (for example the 503 when it is full), the browser stops retrying for good and the page stays on 1 s polling. That still works; accept it, and note it in Operations ("polling").
+- Phase 3 (built-in TV browsers): Samsung Tizen and LG webOS browsers support `EventSource`; if one doesn't, the same polling fallback takes over. Test on the actual TVs before promising it.
 
 ### 3.7 Operations controls
 
