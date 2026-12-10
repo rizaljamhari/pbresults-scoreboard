@@ -45,13 +45,45 @@
   object-fit: contain;
 }
 
-/* Two side-coloured glows and a vignette. */
+/* Two slow side-coloured glows and a vignette. The drift keeps the screen alive and moves pixels against burn-in. */
 .pitside-ambient {
   position: absolute;
   inset: 0;
-  background:
-    radial-gradient(circle 750px at 50px 330px, color-mix(in srgb, var(--pit-left) 20%, transparent), transparent 62%),
-    radial-gradient(circle 750px at 1870px 1000px, color-mix(in srgb, var(--pit-right) 20%, transparent), transparent 62%);
+  overflow: hidden;
+}
+
+.pitside-ambient i {
+  position: absolute;
+  width: 1500px;
+  height: 1500px;
+  border-radius: 50%;
+  opacity: 0.2;
+}
+
+.pitside-ambient .is-left {
+  left: -700px;
+  top: -420px;
+  background: radial-gradient(circle, var(--pit-left) 0%, transparent 62%);
+  animation: pitside-drift-left 60s ease-in-out infinite alternate;
+}
+
+.pitside-ambient .is-right {
+  right: -700px;
+  bottom: -520px;
+  background: radial-gradient(circle, var(--pit-right) 0%, transparent 62%);
+  animation: pitside-drift-right 52s ease-in-out infinite alternate;
+}
+
+@keyframes pitside-drift-left {
+  to {
+    transform: translate(260px, 300px) scale(1.12);
+  }
+}
+
+@keyframes pitside-drift-right {
+  to {
+    transform: translate(-300px, -240px) scale(1.1);
+  }
 }
 
 .pitside-ambient::after {
@@ -249,6 +281,8 @@
 /* ---------- Clock ---------- */
 .pitside-clock {
   position: absolute;
+  z-index: 20;
+  transition: transform 0.45s cubic-bezier(0.3, 0.9, 0.3, 1), opacity 0.25s;
   left: 560px;
   top: 300px;
   width: 800px;
@@ -257,6 +291,35 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
+}
+
+/* An opaque plate, shown only when the clock stays up during an animation. */
+.pitside-clock::before {
+  content: "";
+  position: absolute;
+  inset: 20px -40px -10px;
+  border-radius: 60px;
+  background: #06080c;
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.12);
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+.pitside-clock > * {
+  position: relative;
+}
+
+.is-playing .pitside-clock {
+  opacity: 0;
+}
+
+.is-playing.keeps-clock .pitside-clock {
+  opacity: 1;
+  transform: translateY(400px) scale(0.42);
+}
+
+.is-playing.keeps-clock .pitside-clock::before {
+  opacity: 1;
 }
 
 /* In a break the block is taller than its box; nothing may shrink (the rule would vanish). */
@@ -354,6 +417,627 @@
 
 @media (prefers-reduced-motion: reduce) {
   .pitside-status i {
+    animation: none;
+  }
+}
+
+/* ---------- Moments: full-screen animations (ported from docs/mockups/pitside.html) ---------- */
+.pitside-fx {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.pitside-fx > div,
+.pitside-fx-content > div {
+  position: absolute;
+}
+
+.pitside-fx-content {
+  inset: 0;
+}
+
+.pitside-fx-big {
+  font-family: "Bebas Neue", sans-serif;
+  font-weight: 400;
+  line-height: 0.85;
+  color: #fff;
+  white-space: nowrap;
+}
+
+.pitside-fx-hero img,
+.pitside-fx-hero svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* Every moment's words sit in one 840 px column on the half away from the team's visual, 80 px from the edges. */
+.pitside-fx-content > .pitside-fx-words {
+  top: 80px;
+  bottom: 80px;
+  width: 840px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 36px;
+}
+
+.pitside-fx-words > * {
+  position: static;
+}
+
+.pitside-fx.is-left .pitside-fx-words {
+  left: 1000px;
+  align-items: flex-start;
+  text-align: left;
+}
+
+.pitside-fx.is-right .pitside-fx-words {
+  right: 1000px;
+  align-items: flex-end;
+  text-align: right;
+}
+
+.pitside-fx-team {
+  width: 100%;
+  max-height: 440px;
+  display: flex;
+  align-items: center;
+  font-size: 230px;
+  line-height: 0.95;
+  letter-spacing: 0.03em;
+  color: #fff;
+}
+
+/* Base and towel leave toward the far side at the end. */
+.pitside-fx.is-base,
+.pitside-fx.is-towel {
+  animation: pitside-fx-exit var(--dur) linear forwards;
+}
+
+@keyframes pitside-fx-exit {
+  0%,
+  88% {
+    transform: none;
+  }
+  100% {
+    transform: translateX(calc(var(--dir) * 105%));
+  }
+}
+
+@keyframes pitside-wash-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes pitside-stamp {
+  0% {
+    opacity: 0;
+    transform: scale(0.35);
+    letter-spacing: 0.3em;
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+    letter-spacing: 0.02em;
+  }
+}
+
+@keyframes pitside-rise {
+  from {
+    opacity: 0;
+    transform: translateY(50px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Base hit: a paintball in the team colour hits the glass and splats. */
+.is-base .pitside-fx-wash {
+  inset: 0;
+  background: rgba(5, 7, 10, 0.95);
+  animation: pitside-wash-fade 0.2s both;
+}
+
+.is-base .pitside-fx-content {
+  animation: pitside-shake 0.4s 0.28s both;
+}
+
+@keyframes pitside-shake {
+  0%,
+  100% {
+    transform: none;
+  }
+  20% {
+    transform: translate(-16px, 10px);
+  }
+  40% {
+    transform: translate(12px, -10px);
+  }
+  60% {
+    transform: translate(-8px, 6px);
+  }
+  80% {
+    transform: translate(5px, -3px);
+  }
+}
+
+.pitside-fx > .pitside-fx-ball {
+  top: 430px;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff 0 8%, color-mix(in srgb, var(--c) 70%, #fff) 14%, var(--c) 45%, color-mix(in srgb, var(--c) 55%, #000) 100%);
+  animation: pitside-ball 0.3s cubic-bezier(0.5, 0, 1, 0.6) both;
+}
+
+@keyframes pitside-ball {
+  0% {
+    transform: translate(calc(var(--dir) * 520px), 380px) scale(0.12);
+  }
+  92% {
+    opacity: 1;
+    transform: scale(1.25);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.3);
+  }
+}
+
+.pitside-fx-content > .pitside-fx-splat {
+  top: -285px;
+  width: 1650px;
+  height: 1650px;
+}
+
+.pitside-fx-splat svg {
+  width: 100%;
+  height: 100%;
+}
+
+.pitside-fx-blob {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pitside-pop-in 0.22s 0.28s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+
+.pitside-fx-drop {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pitside-grow 0.3s calc(0.3s + var(--d)) cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+
+.pitside-fx-drip {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  animation: pitside-drip 1.6s calc(0.45s + var(--d)) cubic-bezier(0.3, 0.1, 0.4, 1) both;
+}
+
+@keyframes pitside-pop-in {
+  from {
+    transform: scale(0.25);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes pitside-grow {
+  from {
+    transform: scale(0);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes pitside-drip {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: none;
+  }
+}
+
+.pitside-fx-content > .pitside-fx-ring {
+  top: 230px;
+  width: 620px;
+  height: 620px;
+  border-radius: 50%;
+  border: 18px solid #fff;
+  opacity: 0;
+  animation: pitside-ring 0.8s 0.28s ease-out both;
+}
+
+.pitside-fx-content > .pitside-fx-ring.is-second {
+  border-width: 10px;
+  animation-delay: 0.42s;
+}
+
+@keyframes pitside-ring {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.4);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}
+
+.is-base .pitside-fx-hero {
+  top: 220px;
+  width: 640px;
+  height: 640px;
+  filter: drop-shadow(0 18px 30px rgba(0, 0, 0, 0.45));
+  animation: pitside-slam 0.5s 0.5s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+
+@keyframes pitside-slam {
+  0% {
+    opacity: 0;
+    transform: scale(2.8) rotate(-8deg);
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.is-base .pitside-fx-big {
+  font-size: 470px;
+  text-shadow: 0 10px 0 rgba(0, 0, 0, 0.35);
+  animation: pitside-stamp 0.5s 0.65s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+.is-base .pitside-fx-team,
+.is-towel .pitside-fx-team {
+  animation: pitside-rise 0.45s 0.95s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+
+/* Splat and logo fill the team's half; splat centre x 560 (left) or 1360 (right), y 540. */
+.pitside-fx.is-left .pitside-fx-splat {
+  left: -265px;
+}
+
+.pitside-fx.is-right .pitside-fx-splat {
+  right: -265px;
+}
+
+.pitside-fx.is-right .pitside-fx-splat svg {
+  transform: scaleX(-1);
+}
+
+.pitside-fx.is-left > .pitside-fx-ball {
+  left: 450px;
+}
+
+.pitside-fx.is-right > .pitside-fx-ball {
+  right: 450px;
+}
+
+.is-base.is-left .pitside-fx-hero {
+  left: 240px;
+}
+
+.is-base.is-right .pitside-fx-hero {
+  right: 240px;
+}
+
+.pitside-fx.is-left .pitside-fx-ring {
+  left: 250px;
+}
+
+.pitside-fx.is-right .pitside-fx-ring {
+  right: 250px;
+}
+
+/* Towel: a gloved hand in the team colour rises and waves the white flag; the word blows in letter by letter. */
+.is-towel .pitside-fx-wash {
+  inset: 0;
+  background: linear-gradient(115deg, color-mix(in srgb, var(--c) 55%, #000), color-mix(in srgb, var(--c) 30%, #05070a));
+  animation: pitside-slide-in 0.45s cubic-bezier(0.6, 0, 0.2, 1) both;
+}
+
+@keyframes pitside-slide-in {
+  from {
+    transform: translateX(calc(var(--dir) * -100%));
+  }
+  to {
+    transform: none;
+  }
+}
+
+.pitside-fx > .pitside-fx-wind {
+  inset: 0;
+}
+
+.pitside-fx-wind i {
+  position: absolute;
+  left: 0;
+  height: 4px;
+  border-radius: 2px;
+  opacity: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.4), transparent);
+  animation: pitside-wind var(--t) var(--d) linear infinite;
+}
+
+@keyframes pitside-wind {
+  0% {
+    opacity: 0;
+    transform: translateX(calc(960px - var(--dir) * 1500px));
+  }
+  15%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(calc(960px + var(--dir) * 1300px));
+  }
+}
+
+.is-towel .pitside-fx-hero {
+  top: 0;
+  width: 900px;
+  height: 1080px;
+  animation: pitside-arm-up 0.55s 0.22s cubic-bezier(0.25, 1.3, 0.5, 1) both;
+}
+
+.is-towel .pitside-fx-hero svg {
+  overflow: visible;
+}
+
+@keyframes pitside-arm-up {
+  from {
+    transform: translateY(950px);
+  }
+  to {
+    transform: none;
+  }
+}
+
+.is-towel.is-left .pitside-fx-hero {
+  left: 0;
+}
+
+.is-towel.is-right .pitside-fx-hero {
+  right: 0;
+}
+
+/* The flag flies toward the centre. */
+.is-towel.is-right .pitside-fx-hero > svg {
+  transform: scaleX(-1);
+}
+
+.pitside-fx-cloth {
+  transform-box: fill-box;
+  transform-origin: 0% 50%;
+  animation: pitside-unfurl 0.6s 0.6s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+
+@keyframes pitside-unfurl {
+  from {
+    transform: scaleX(0) skewY(12deg);
+  }
+  to {
+    transform: none;
+  }
+}
+
+.is-towel .pitside-fx-big {
+  font-size: 400px;
+}
+
+.is-towel .pitside-fx-big span {
+  display: inline-block;
+  animation: pitside-blow-in 0.55s calc(0.9s + var(--i) * 70ms) cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+
+@keyframes pitside-blow-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--dir) * -280px)) rotate(calc(var(--dir) * -35deg));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.is-towel .pitside-fx-team {
+  animation-delay: 1.35s;
+}
+
+/* Winner: the logo fills the winner's half (centre x 500 or 1420), the words the other. */
+.pitside-fx.is-winner {
+  animation: pitside-win-exit var(--dur) linear forwards;
+}
+
+@keyframes pitside-win-exit {
+  0%,
+  90% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.06);
+  }
+}
+
+.is-winner .pitside-fx-wash {
+  inset: 0;
+  background: radial-gradient(circle at var(--hx) 50%, color-mix(in srgb, var(--c) 85%, #fff) 0%, var(--c) 30%, color-mix(in srgb, var(--c) 40%, #000) 100%);
+  animation: pitside-wash-fade 0.3s both;
+}
+
+.pitside-fx > .pitside-fx-rays {
+  left: var(--hx);
+  top: 50%;
+  width: 4200px;
+  height: 4200px;
+  margin: -2100px 0 0 -2100px;
+  background: repeating-conic-gradient(rgba(255, 255, 255, 0.13) 0 6deg, transparent 6deg 18deg);
+  animation:
+    pitside-spin 14s linear infinite,
+    pitside-wash-fade 0.6s 0.2s both;
+}
+
+@keyframes pitside-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.pitside-fx > .pitside-fx-flash {
+  inset: 0;
+  background: #fff;
+  animation: pitside-flash 0.55s ease-out both;
+}
+
+@keyframes pitside-flash {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.is-winner .pitside-fx-hero {
+  top: 150px;
+  width: 780px;
+  height: 780px;
+  filter: drop-shadow(0 24px 40px rgba(0, 0, 0, 0.35));
+  animation: pitside-hero-win 0.8s 0.15s cubic-bezier(0.25, 1.6, 0.45, 1) both;
+}
+
+@keyframes pitside-hero-win {
+  0% {
+    opacity: 0;
+    transform: scale(0.2) rotate(-20deg);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.is-winner.is-left .pitside-fx-hero {
+  left: 110px;
+}
+
+.is-winner.is-right .pitside-fx-hero {
+  right: 110px;
+}
+
+.is-winner .pitside-fx-big {
+  font-size: 340px;
+  letter-spacing: 0.04em;
+  text-shadow:
+    0 10px 0 rgba(0, 0, 0, 0.2),
+    0 0 70px rgba(255, 255, 255, 0.35);
+  animation: pitside-stamp 0.55s 0.55s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+.is-winner .pitside-fx-team {
+  animation: pitside-rise 0.45s 0.9s both;
+}
+
+.pitside-fx-final {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  font-size: 200px;
+  line-height: 1;
+  color: #fff;
+  animation: pitside-rise 0.45s 1.15s both;
+}
+
+.pitside-fx-final small {
+  font-size: 64px;
+  letter-spacing: 0.14em;
+  opacity: 0.8;
+}
+
+.is-winner.is-right .pitside-fx-final {
+  flex-direction: row-reverse;
+}
+
+.pitside-fx-confetti {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+/* Timeout: small and neutral. */
+.pitside-fx > .pitside-fx-dim {
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  animation: pitside-timeout-dim var(--dur) both;
+}
+
+@keyframes pitside-timeout-dim {
+  0% {
+    opacity: 0;
+  }
+  12%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.pitside-fx > .pitside-fx-band {
+  left: 0;
+  right: 0;
+  top: 300px;
+  height: 380px;
+  display: grid;
+  place-items: center;
+  background: var(--pit-amber);
+  animation: pitside-band var(--dur) cubic-bezier(0.6, 0, 0.3, 1) both;
+}
+
+.pitside-fx-band .pitside-fx-big {
+  padding-top: 24px;
+  font-size: 330px;
+  letter-spacing: 0.08em;
+  color: #111;
+}
+
+@keyframes pitside-band {
+  0% {
+    transform: translateX(-100%);
+  }
+  16%,
+  84% {
+    transform: none;
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pitside-ambient i,
+  .pitside-fx-rays {
     animation: none;
   }
 }

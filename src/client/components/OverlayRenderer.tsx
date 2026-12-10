@@ -21,7 +21,7 @@ import { VisibleContentImage } from "./VisibleContentImage";
 import { FitText } from "./FitText";
 import { useThemeFonts } from "./themeFonts";
 import { themeFontFaces } from "../../shared/fonts";
-import { useTimeoutToken } from "./momentTriggers";
+import { teamEventSide, useTimeoutToken } from "./momentTriggers";
 import { TransitionBand, useScoreboardTransition, type ScoreboardPhase } from "./scoreboardTransition";
 import { movesWithPlacement, placeRect, placementTransform } from "../../shared/placement";
 
@@ -832,15 +832,7 @@ export function OverlayRenderer({
     }
 
     // Always keep activeConcede set while a teamEvent is active
-    const isHomeEvent = currentEvent === "towel-home" || currentEvent === "base-home";
-    const side =
-      isHomeEvent
-        ? live.sidesSwitched === 1
-          ? "right"
-          : "left"
-        : live.sidesSwitched === 1
-          ? "left"
-          : "right";
+    const side = teamEventSide(currentEvent, live.sidesSwitched) ?? "left";
     const eventType = currentEvent === "base-home" || currentEvent === "base-away" ? "base" : "towel";
 
     const token = `${currentEvent}:${live.round}:${live.sidesSwitched}`;

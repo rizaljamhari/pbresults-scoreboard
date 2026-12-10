@@ -23,6 +23,16 @@ export function isTimeoutJump(previous: NormalizedLiveState, live: NormalizedLiv
   return increase >= threshold && live.breakTimer.value >= threshold;
 }
 
+/**
+ * The screen side a towel or base belongs to. PBResults names the team (TOWEL1 and BASE2 are home's), while the
+ * screen lists teams in their current order, so after a side switch home's events land on the right.
+ */
+export function teamEventSide(teamEvent: NormalizedLiveState["teamEvent"], sidesSwitched: number): "left" | "right" | null {
+  if (teamEvent === "none") return null;
+  const home = teamEvent === "towel-home" || teamEvent === "base-home";
+  return home !== (sidesSwitched === 1) ? "left" : "right";
+}
+
 /** Token for the timeout card while it is showing; cleared after the card's duration. */
 export function useTimeoutToken(live: NormalizedLiveState | null, settings: TimeoutSettings, suppressed: boolean) {
   const [token, setToken] = useState<number | null>(null);

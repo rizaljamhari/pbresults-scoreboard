@@ -25,7 +25,9 @@ const sample: AppSettings = {
   pitsideLogoAssetId: null,
   pitsideLeftColor: "#e23b3b",
   pitsideRightColor: "#2f7bf5",
-  pitsideCredit: ""
+  pitsideCredit: "",
+  pitsideAnimations: true,
+  pitsideClockDuringAnimations: false
 };
 
 describe("settingsFormUtils", () => {
@@ -47,7 +49,8 @@ describe("settingsFormUtils", () => {
       pitsideLogoAssetId: null,
       pitsideLeftColor: "#e23b3b",
       pitsideRightColor: "#2f7bf5",
-      pitsideCredit: ""
+      pitsideCredit: "",
+      pitsideClockDuringAnimations: false
     });
   });
 

@@ -3,6 +3,7 @@ import { useAppEvents } from "../appEvents";
 import { useAssets, useLiveState, useRuntimeVersionWatcher, useSettings, useTeams, useTheme } from "../hooks";
 import { ScaledCanvasFrame } from "../components/ScaledCanvasFrame";
 import { PitsideScreen } from "../components/pitside/PitsideScreen";
+import { usePitsideMoments } from "../components/pitside/pitsideMoments";
 import { useOverlayReporter } from "../overlayReporter";
 import "../pitside.css";
 
@@ -20,6 +21,7 @@ export function PitsidePage() {
   const theme = useTheme(settings.data?.publishedThemeId ?? undefined, true);
   const appEvents = useAppEvents();
   useOverlayReporter("pitside", null, live.data);
+  const moment = usePitsideMoments(live.data, settings.data?.pitsideAnimations ?? true);
 
   // The server lost the feed, or this TV lost the server (stream down and the fallback poll failing too).
   const unreachable =
@@ -37,6 +39,7 @@ export function PitsidePage() {
             <PitsideScreen
               live={live.data}
               reconnecting={reconnecting}
+              moment={moment}
               settings={settings.data}
               themeEventLogoAssetId={theme.data?.components.eventLogo.assetId ?? null}
               assets={assets.data ?? []}

@@ -514,6 +514,18 @@ export function SettingsPage() {
                       onChange={(event) => patch({ pitsideCredit: event.target.value })}
                     />
                   </SettingRow>
+                  <SettingRow
+                    title="Always show time during animation"
+                    hint="Off: the clock hides while a towel, base, winner or timeout plays (a few seconds). On: it moves to a small plate at the bottom instead."
+                    htmlFor="set-pitside-clock"
+                  >
+                    <Switch
+                      id="set-pitside-clock"
+                      label="Always show time during animation"
+                      checked={draft.pitsideClockDuringAnimations}
+                      onChange={(pitsideClockDuringAnimations) => patch({ pitsideClockDuringAnimations })}
+                    />
+                  </SettingRow>
                 </div>
               </section>
 

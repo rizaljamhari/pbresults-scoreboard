@@ -1,5 +1,7 @@
-import { useEffect, useLayoutEffect, useReducer, useRef, type CSSProperties } from "react";
-import { fitTextToBox } from "../FitText";
+import type { CSSProperties } from "react";
+import { PitsideName } from "./PitsideName";
+import { PitsideMomentLayer } from "./PitsideMomentLayer";
+import type { PitsideMoment } from "./pitsideMoments";
 import { matchTeamName } from "../../../shared/teamMatching";
 import { formatClock } from "../../../shared/normalize";
 import type { AppSettings, NormalizedLiveState, StoredAsset, TeamRecord } from "../../../shared/theme";
@@ -8,7 +10,9 @@ export type PitsideScreenProps = {
   live: NormalizedLiveState | null;
   /** The scoreboard has been unreachable long enough to say so (the page applies the grace period). */
   reconnecting: boolean;
-  settings: Pick<AppSettings, "pitsideLogoAssetId" | "pitsideLeftColor" | "pitsideRightColor" | "pitsideCredit">;
+  settings: Pick<AppSettings, "pitsideLogoAssetId" | "pitsideLeftColor" | "pitsideRightColor" | "pitsideCredit" | "pitsideClockDuringAnimations">;
+  /** The full-screen moment playing now, if any (from usePitsideMoments). */
+  moment?: PitsideMoment | null;
   /** The on-air theme's event logo, used unless the Pit TV setting overrides it. */
   themeEventLogoAssetId: string | null;
   assets: StoredAsset[];
@@ -18,7 +22,7 @@ export type PitsideScreenProps = {
 type Side = { name: string; score: number; logoUrl: string | null };
 
 /** The pit TV screen at 1920×1080: pure rendering from live state and settings. See docs/pitside-view-technical-plan.md. */
-export function PitsideScreen({ live, reconnecting, settings, themeEventLogoAssetId, assets, teams }: PitsideScreenProps) {
+export function PitsideScreen({ live, reconnecting, settings, themeEventLogoAssetId, assets, teams, moment = null }: PitsideScreenProps) {
   const assetUrl = (id: string | null | undefined) => (id ? assets.find((asset) => asset.id === id)?.url ?? null : null);
   const teamLogo = (team: TeamRecord | null | undefined) => assetUrl(team?.logoAssetId ?? team?.alternateLogoAssetId);
   const eventLogoUrl = assetUrl(settings.pitsideLogoAssetId ?? themeEventLogoAssetId);
@@ -42,10 +46,16 @@ export function PitsideScreen({ live, reconnecting, settings, themeEventLogoAsse
   const showGameLeft = Boolean(live && inBreak && live.gameTimer.value > 0);
 
   const style = { "--pit-left": settings.pitsideLeftColor, "--pit-right": settings.pitsideRightColor } as CSSProperties;
+  const playing = screen === "board" ? moment : null;
+  // While a moment plays the clock hides, or with "Always show time during animation" moves to a plate at the bottom.
+  const stageClass = `pitside-stage is-${screen}${playing ? " is-playing" : ""}${settings.pitsideClockDuringAnimations ? " keeps-clock" : ""}`;
 
   return (
-    <div className={`pitside-stage is-${screen}`} style={style}>
-      <div className="pitside-ambient" aria-hidden />
+    <div className={stageClass} style={style}>
+      <div className="pitside-ambient" aria-hidden>
+        <i className="is-left" />
+        <i className="is-right" />
+      </div>
 
       {screen === "board" && left && right && live ? (
         <>
@@ -72,6 +82,10 @@ export function PitsideScreen({ live, reconnecting, settings, themeEventLogoAsse
             ) : null}
             <Credit className="pitside-credit" text={settings.pitsideCredit} />
           </div>
+
+          {playing ? (
+            <PitsideMomentLayer key={playing.id} moment={playing} leftColor={settings.pitsideLeftColor} rightColor={settings.pitsideRightColor} logoUrl={assetUrl} />
+          ) : null}
 
           <div className={`pitside-clock${inBreak ? " is-break" : ""}${urgent ? " is-urgent" : ""}`}>
             <div className="pitside-digits">{formatClock(clockSeconds)}</div>
@@ -130,41 +144,6 @@ function Credit({ className, text }: { className: string; text: string }) {
     <div className={className}>
       {lead ? <span>{lead}</span> : null}
       <b>{names}</b>
-    </div>
-  );
-}
-
-/**
- * A team name that keeps the largest size that fits on one line, down to `minScale`; then wraps to two lines and
- * shrinks further; a single word too long for even that is clipped with an ellipsis. Names have no character cap.
- */
-function PitsideName({ className, text, minScale }: { className: string; text: string; minScale: number }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const [, remeasure] = useReducer((tick: number) => tick + 1, 0);
-
-  useLayoutEffect(() => {
-    const element = ref.current;
-    if (!element) return;
-    element.classList.remove("is-two-lines");
-    fitTextToBox(element, minScale, false);
-    if (element.scrollWidth > element.clientWidth + 0.5) {
-      element.classList.add("is-two-lines");
-      fitTextToBox(element, minScale * 0.7, true);
-    }
-  });
-
-  // A web font that finishes loading changes the text's width without a render.
-  useEffect(() => {
-    if (typeof document === "undefined" || !document.fonts) return;
-    document.fonts.addEventListener("loadingdone", remeasure);
-    return () => document.fonts.removeEventListener("loadingdone", remeasure);
-  }, []);
-
-  return (
-    <div className={className}>
-      <span ref={ref} className="pitside-fit">
-        {text}
-      </span>
     </div>
   );
 }

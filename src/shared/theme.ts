@@ -965,7 +965,11 @@ export const settingsSchema = z.object({
   pitsideLogoAssetId: z.string().nullable().default(null),
   pitsideLeftColor: z.string().regex(/^#[0-9a-f]{6}$/i).default("#e23b3b"),
   pitsideRightColor: z.string().regex(/^#[0-9a-f]{6}$/i).default("#2f7bf5"),
-  pitsideCredit: z.string().trim().max(120).default("")
+  pitsideCredit: z.string().trim().max(120).default(""),
+  /** Pit TV full-screen animations for towel, base, winner and timeout (switched from Operations). */
+  pitsideAnimations: z.boolean().default(true),
+  /** "Always show time during animation": the clock moves to a plate instead of hiding while one plays. */
+  pitsideClockDuringAnimations: z.boolean().default(false)
 });
 
 export const DEFAULT_APP_NAME = "PBResults Scoreboard";
@@ -1381,7 +1385,9 @@ export const defaultSettings: AppSettings = {
   pitsideLogoAssetId: null,
   pitsideLeftColor: "#e23b3b",
   pitsideRightColor: "#2f7bf5",
-  pitsideCredit: ""
+  pitsideCredit: "",
+  pitsideAnimations: true,
+  pitsideClockDuringAnimations: false
 };
 
 export function createThemeId(prefix = "theme"): string {

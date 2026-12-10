@@ -18,7 +18,8 @@ export const settingsFormFields = [
   "pitsideLogoAssetId",
   "pitsideLeftColor",
   "pitsideRightColor",
-  "pitsideCredit"
+  "pitsideCredit",
+  "pitsideClockDuringAnimations"
 ] as const satisfies ReadonlyArray<keyof AppSettings>;
 
 export type SettingsDraft = Pick<AppSettings, (typeof settingsFormFields)[number]>;
