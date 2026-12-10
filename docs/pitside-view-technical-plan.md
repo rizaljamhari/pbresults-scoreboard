@@ -14,7 +14,7 @@ Reference: the stock pit screen in the brief (score, team name and logo per side
 |---|---|
 | Screens | One neutral page, `/pitside`, identical in both pits. No per-pit view. |
 | Look | A fixed, built-in layout. It is not part of the theme editor. A few settings: event logo, left colour, right colour. |
-| Hardware | Full-screen Chrome on a mini PC or laptop on the onsite LAN, 1920×1080 landscape. A light mode for smart-TV browsers comes later. |
+| Hardware | Full-screen Chrome on a mini PC or laptop on the onsite LAN, 1920×1080 landscape. For venue TVs, a streaming stick running a kiosk browser (3.9). No native TV app. A light mode for smart-TV browsers comes later. |
 | Content | Team names (up to 8 characters from the tablet), logos, scores, the game or break clock with a GAME / BREAK / TIMEOUT label, the remaining game time during a break, and the second field's row (no label). |
 | Animations | Base hit, towel, winner, timeout and match change (VS intro). No switch-sides animation: sides flip every point (7.2). Built in code (CSS, plus canvas for confetti) from live names, logos and side colours. Uploaded clips come later. |
 | Style | A slick stadium-screen style for base hit, towel and timeout. Arcade-level confetti and fireworks only for winner. |
@@ -197,7 +197,7 @@ Rules for the page:
 
 - Does the client move the connection state back to "open" when the browser reconnects the stream by itself, so the fallback polling stops? Read `appEvents.tsx` and test by restarting the server with a pit page open.
 - If the server answers the stream with an error status (for example the 503 when it is full), the browser stops retrying for good and the page stays on 1 s polling. That still works; accept it, and note it in Operations ("polling").
-- Phase 3 (built-in TV browsers): Samsung Tizen and LG webOS browsers support `EventSource`; if one doesn't, the same polling fallback takes over. Test on the actual TVs before promising it.
+- Later (built-in TV browsers): Samsung Tizen and LG webOS browsers support `EventSource`; if one doesn't, the same polling fallback takes over. Test on the actual TVs before promising it.
 
 ### 3.7 Operations controls
 
@@ -211,6 +211,16 @@ A "Pitside" block on Operations:
 `/api/pitside/cue` is a management route: guard it the same way as the other Operations POSTs, so remote and tunnel rules still apply.
 
 ---
+
+### 3.9 Screen hardware
+
+The screen is a web page, so anything that runs a modern browser full screen can show it. In order of preference:
+
+1. **Mini PC or laptop with Chrome** (phase 1). The most reliable option and the one to test on first. Start Chrome in kiosk mode (`--kiosk http://<server>:3000/pitside`) from a startup shortcut so it comes back after a power cut.
+2. **Streaming stick with a kiosk browser** (recommended for venue TVs). An Android TV or Fire TV stick in the TV's HDMI port, running a kiosk-browser app pointed at `/pitside`. Pick an app that can start on boot, stay full screen, keep the screen awake and reload after a failure, and check which of those it gives for free before buying. It works on any TV with HDMI, whatever the brand, and travels with the crew's kit instead of depending on the venue's TV. Measure the frame rate on the stick before relying on it (see the weak-hardware risk); it may need the light mode.
+3. **The TV's own browser** (later). Samsung (Tizen) and LG (webOS) browsers vary and often can't start on boot. Supported only after testing on the actual sets, with the light mode.
+
+**No native TV app (APK) for now.** An APK only installs on Android and Google TV sets, not Samsung or LG, so it would cover the fewest venue TVs. It would also need signing, sideloading and manual updates on every TV, and would mostly duplicate what a kiosk browser already does. Revisit only if the crew ends up owning several Android TVs and doesn't want sticks, kiosk browsers prove unreliable, or typing the server address at each event becomes a real problem (try a short fixed address or a QR code on Operations first).
 
 ## 4. Phases
 
@@ -233,7 +243,7 @@ A "Pitside" block on Operations:
 
 ## 6. Risks and open checks
 
-- **Second field clock:** it isn't yet confirmed that the feed carries it in `secondGame[n].timer`. If it doesn't, the bottom row has no clock.
+- **Second field clock:** confirmed in the real feed as a top-level `secondGameTimer` (7.2); `normalize.ts` must pass it through.
 - **Events the feed misses:** if PBResults goes straight from a base hit to the next state within one poll interval (1 s), the transition can be missed. Manual and rehearsal modes are unaffected. Check with a real event recording.
 - **Weak TV hardware:** phase 1 assumes a mini PC. Measure frame rate on the cheapest machine the crew owns before buying for an event.
 - **Burn-in:** the TVs show a static layout for hours. The ambient drift helps; check whether the clock and logo areas also need a slight shift.
