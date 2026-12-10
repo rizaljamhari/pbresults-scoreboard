@@ -78,20 +78,20 @@
   .tlogo.r::before { background: var(--cr); }
   .tlogo svg { position: relative; width: 100%; height: 100%; }
 
-  /* Second field: deliberately quieter than the main board (smaller, narrower, greyer, tinted not solid chips). */
+  /* Second field: full size, but muted (greyer text, dimmed logos, tinted not solid chips) so it never competes with the main board. */
   .field2 {
-    position: absolute; left: 260px; right: 260px; top: 872px; height: 112px; border-radius: 16px;
+    position: absolute; left: 48px; right: 48px; top: 836px; height: 150px; border-radius: 20px;
     background: rgba(255,255,255,.035);
-    display: grid; grid-template-columns: 72px 1fr 76px 160px 76px 1fr 72px; align-items: center; column-gap: 20px; padding: 0 28px;
-    font-size: 56px; line-height: 1; color: #9aa0aa;
+    display: grid; grid-template-columns: 112px 1fr 104px 230px 104px 1fr 112px; align-items: center; column-gap: 24px; padding: 0 36px;
+    font-size: 80px; line-height: 1; color: #9aa0aa;
   }
-  .field2 .sc { height: 72px; border-radius: 10px; display: grid; place-items: center; color: #e6e8ec; font-size: 60px; }
+  .field2 .sc { height: 104px; border-radius: 14px; display: grid; place-items: center; color: #e6e8ec; font-size: 84px; }
   .field2 .sc.l { background: color-mix(in srgb, var(--cl) 38%, transparent); }
   .field2 .sc.r { background: color-mix(in srgb, var(--cr) 38%, transparent); }
   .field2 .nm { overflow: hidden; line-height: .95; }
   .field2 .nm.r { text-align: right; }
   .field2 .ck { text-align: center; color: #c9ccd2; }
-  .field2 .lg { width: 72px; height: 72px; opacity: .75; }
+  .field2 .lg { width: 112px; height: 112px; opacity: .75; }
   .field2 .lg svg { width: 100%; height: 100%; display: block; }
   .no-field2 .field2 { display: none; }
   /* Sponsor credit: one quiet line under the board; animations cover it like the rest of the board. */
@@ -536,8 +536,8 @@ function renderBoard() {
   $("f2logoL").innerHTML = LOGOS[S.field2.l.logo]("#8b919c");
   // Same fallback as the main teams: a monogram ring, here in a neutral grey since the second field has no side colours.
   $("f2logoR").innerHTML = S.noLogo ? LOGOS.monogram("#8b919c", S.field2.r.name) : LOGOS[S.field2.r.logo]("#8b919c");
-  fitText($("f2nameL"), 56, 36);
-  fitText($("f2nameR"), 56, 36);
+  fitText($("f2nameL"), 80, 48);
+  fitText($("f2nameR"), 80, 48);
   $("scoreL").textContent = S.score.l;
   $("scoreR").textContent = S.score.r;
   $("logoL").innerHTML = logoFor("l");
