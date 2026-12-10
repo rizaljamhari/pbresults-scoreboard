@@ -67,10 +67,11 @@ A full-screen scoreboard for the TVs in the player pits, at `/pitside`. It follo
 
 Towel, base hit, winner and timeout each play a short full-screen animation, and play starting gets its own.
 
-| Winner | Play starts |
+| **Winner** | **Play starts** |
 |---|---|
 | ![Winner animation with confetti, the team logo and the final score](./docs/images/readme/pit-winner.gif) | ![Break ends: the clock punches in and GAME stamps](./docs/images/readme/pit-play-start.gif) |
-| ![Base hit: a paint splat behind the team logo](./docs/images/readme/pit-base.jpg) | ![Towel: a gloved hand waves a white flag with the team logo](./docs/images/readme/pit-towel.jpg) |
+| **Base hit** | **Towel** |
+| ![Base hit: a paint splat bursts behind the team logo](./docs/images/readme/pit-base.gif) | ![Towel: a gloved hand rises and waves a white flag with the team logo](./docs/images/readme/pit-towel.gif) |
 
 ## What it does
 
