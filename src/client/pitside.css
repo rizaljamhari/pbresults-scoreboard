@@ -125,6 +125,11 @@
   text-shadow: 0 4px 0 rgba(0, 0, 0, 0.18);
 }
 
+/* Digits have no descenders, so the font's line box puts them ~10 px below centre; lift them back. */
+.pitside-score > span {
+  transform: translateY(-10px);
+}
+
 .pitside-score.is-left {
   left: 48px;
   background: var(--pit-left);
@@ -135,13 +140,26 @@
   background: var(--pit-right);
 }
 
+/* A point waiting for the referee's approval: the number flickers, the box stays. */
+.pitside-score.is-pending > span {
+  animation: pitside-pending 1s ease-in-out infinite;
+}
+
+@keyframes pitside-pending {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+/* Names are centred in their half, so the row balances around the event logo whatever the names' lengths. */
 .pitside-name {
   position: absolute;
   top: 48px;
-  width: 520px;
+  width: 500px;
   height: 200px;
   display: flex;
   align-items: center;
+  text-align: center;
   font-size: 132px;
   line-height: 0.95;
   letter-spacing: 0.02em;
@@ -153,7 +171,6 @@
 
 .pitside-name.is-right {
   right: 304px;
-  text-align: right;
 }
 
 /* A name's text: one line that shrinks, then two lines, then an ellipsis. Sized by PitsideName. */
@@ -168,14 +185,16 @@
 
 .pitside-fit.is-two-lines {
   white-space: normal;
+  text-wrap: balance;
 }
 
+/* A reserved zone between the names (they stop 32 px short of it). */
 .pitside-evlogo {
   position: absolute;
-  top: 58px;
-  left: 870px;
-  width: 180px;
-  height: 180px;
+  top: 38px;
+  left: 836px;
+  width: 248px;
+  height: 220px;
 }
 
 .pitside-tlogo {
@@ -368,13 +387,34 @@
   color: #ff5a4e;
 }
 
+/* Base or towel waiting for the referee: the word in that side's colour, an arrow to the team. */
+.pitside-label.is-held {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+}
+
+.pitside-label.is-held.is-left {
+  color: color-mix(in srgb, var(--pit-left) 75%, #fff);
+}
+
+.pitside-label.is-held.is-right {
+  color: color-mix(in srgb, var(--pit-right) 75%, #fff);
+}
+
+.pitside-held-arrow {
+  width: 0.5em;
+  height: 0.6em;
+}
+
 .pitside-label.is-break {
   color: #9fe3b0;
 }
 
 /* In a break the game clock is paused; players still need to know how much game time is left. */
 .pitside-gameleft {
-  margin-top: 26px;
+  /* Tight under BREAK (the label's line box already leaves room below its capitals): it belongs to the break. */
+  margin-top: 14px;
   font-size: 66px;
   line-height: 1;
   letter-spacing: 0.12em;
@@ -451,10 +491,16 @@
   inset: 0;
 }
 
+/*
+ * The words of every moment are one centred lockup: the event word (its text from the theme's event card), the
+ * team name, then (winner) the final score. Same sizes and spacing for every moment.
+ */
 .pitside-fx-big {
-  font-family: "Bebas Neue", sans-serif;
-  font-weight: 400;
-  line-height: 0.85;
+  width: 100%;
+  text-align: center;
+  font-size: 400px;
+  line-height: 0.82;
+  letter-spacing: 0.02em;
   color: #fff;
   white-space: nowrap;
 }
@@ -465,15 +511,19 @@
   height: 100%;
 }
 
-/* Every moment's words sit in one 840 px column on the half away from the team's visual, 80 px from the edges. */
+/* The lockup is centred in an 800 px column, 80 px from the outer edge, so it keeps clear of the team's visual. */
 .pitside-fx-content > .pitside-fx-words {
   top: 80px;
   bottom: 80px;
-  width: 840px;
+  width: 800px;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 36px;
+  align-items: center;
+  gap: 56px;
+  text-align: center;
+  /* Above the splat's drops and the confetti, so the words always read cleanly. */
+  z-index: 2;
 }
 
 .pitside-fx-words > * {
@@ -481,24 +531,21 @@
 }
 
 .pitside-fx.is-left .pitside-fx-words {
-  left: 1000px;
-  align-items: flex-start;
-  text-align: left;
+  right: 80px;
 }
 
 .pitside-fx.is-right .pitside-fx-words {
-  right: 1000px;
-  align-items: flex-end;
-  text-align: right;
+  left: 80px;
 }
 
+/* Up to two balanced lines (PitsideName), so long names stay large. */
 .pitside-fx-team {
   width: 100%;
-  max-height: 440px;
+  max-height: 270px;
   display: flex;
   align-items: center;
-  font-size: 230px;
-  line-height: 0.95;
+  font-size: 150px;
+  line-height: 0.9;
   letter-spacing: 0.03em;
   color: #fff;
 }
@@ -532,12 +579,10 @@
   0% {
     opacity: 0;
     transform: scale(0.35);
-    letter-spacing: 0.3em;
   }
   100% {
     opacity: 1;
     transform: none;
-    letter-spacing: 0.02em;
   }
 }
 
@@ -710,7 +755,6 @@
 }
 
 .is-base .pitside-fx-big {
-  font-size: 470px;
   text-shadow: 0 10px 0 rgba(0, 0, 0, 0.35);
   animation: pitside-stamp 0.5s 0.65s cubic-bezier(0.2, 1.4, 0.4, 1) both;
 }
@@ -850,11 +894,13 @@
   }
 }
 
-.is-towel .pitside-fx-big {
-  font-size: 400px;
+/* The event word's own box: as wide as the column, so a wide theme word shrinks to fit (EventWord). */
+.pitside-fx-word {
+  display: block;
+  white-space: nowrap;
 }
 
-.is-towel .pitside-fx-big span {
+.is-towel .pitside-fx-letter {
   display: inline-block;
   animation: pitside-blow-in 0.55s calc(0.9s + var(--i) * 70ms) cubic-bezier(0.2, 1.3, 0.4, 1) both;
 }
@@ -958,8 +1004,6 @@
 }
 
 .is-winner .pitside-fx-big {
-  font-size: 340px;
-  letter-spacing: 0.04em;
   text-shadow:
     0 10px 0 rgba(0, 0, 0, 0.2),
     0 0 70px rgba(255, 255, 255, 0.35);
@@ -970,24 +1014,21 @@
   animation: pitside-rise 0.45s 0.9s both;
 }
 
+/* "FINAL 2–1" on one baseline: the label small and dimmed, the score at the name's size. */
 .pitside-fx-final {
   display: flex;
-  align-items: center;
-  gap: 28px;
-  font-size: 200px;
-  line-height: 1;
+  align-items: baseline;
+  gap: 24px;
+  font-size: 120px;
+  line-height: 0.82;
   color: #fff;
   animation: pitside-rise 0.45s 1.15s both;
 }
 
 .pitside-fx-final small {
-  font-size: 64px;
-  letter-spacing: 0.14em;
-  opacity: 0.8;
-}
-
-.is-winner.is-right .pitside-fx-final {
-  flex-direction: row-reverse;
+  font-size: 48px;
+  letter-spacing: 0.16em;
+  opacity: 0.75;
 }
 
 .pitside-fx-confetti {
@@ -1028,7 +1069,8 @@
 }
 
 .pitside-fx-band .pitside-fx-big {
-  padding-top: 24px;
+  /* Capitals only: the line box leaves room for descenders, so lift the word to the band's centre. */
+  padding-bottom: 30px;
   font-size: 330px;
   letter-spacing: 0.08em;
   color: #111;
@@ -1048,6 +1090,14 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .pitside-score.is-pending > span {
+    animation: none;
+  }
+
+  .pitside-score.is-pending {
+    outline: 8px solid #fff;
+  }
+
   .pitside-ambient i,
   .pitside-fx-rays {
     animation: none;

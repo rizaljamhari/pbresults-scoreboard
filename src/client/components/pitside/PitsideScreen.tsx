@@ -1,7 +1,8 @@
 import type { CSSProperties } from "react";
-import { PitsideName } from "./PitsideName";
-import { PitsideMomentLayer } from "./PitsideMomentLayer";
+import { PitsideName, useMatchedNameSize } from "./PitsideName";
+import { PitsideMomentLayer, type PitsideEventWords } from "./PitsideMomentLayer";
 import type { PitsideMoment } from "./pitsideMoments";
+import { teamEventSide } from "../momentTriggers";
 import { matchTeamName } from "../../../shared/teamMatching";
 import { formatClock } from "../../../shared/normalize";
 import type { AppSettings, NormalizedLiveState, StoredAsset, TeamRecord } from "../../../shared/theme";
@@ -13,6 +14,8 @@ export type PitsideScreenProps = {
   settings: Pick<AppSettings, "pitsideLogoAssetId" | "pitsideLeftColor" | "pitsideRightColor" | "pitsideCredit" | "pitsideClockDuringAnimations">;
   /** The full-screen moment playing now, if any (from usePitsideMoments). */
   moment?: PitsideMoment | null;
+  /** The on-air theme's event card words (eventWordsFromTheme); the pit TV's own words without a theme. */
+  eventWords?: PitsideEventWords;
   /** The on-air theme's event logo, used unless the Pit TV setting overrides it. */
   themeEventLogoAssetId: string | null;
   assets: StoredAsset[];
@@ -22,7 +25,7 @@ export type PitsideScreenProps = {
 type Side = { name: string; score: number; logoUrl: string | null };
 
 /** The pit TV screen at 1920×1080: pure rendering from live state and settings. See docs/pitside-view-technical-plan.md. */
-export function PitsideScreen({ live, reconnecting, settings, themeEventLogoAssetId, assets, teams, moment = null }: PitsideScreenProps) {
+export function PitsideScreen({ live, reconnecting, settings, themeEventLogoAssetId, assets, teams, moment = null, eventWords }: PitsideScreenProps) {
   const assetUrl = (id: string | null | undefined) => (id ? assets.find((asset) => asset.id === id)?.url ?? null : null);
   const teamLogo = (team: TeamRecord | null | undefined) => assetUrl(team?.logoAssetId ?? team?.alternateLogoAssetId);
   const eventLogoUrl = assetUrl(settings.pitsideLogoAssetId ?? themeEventLogoAssetId);
@@ -36,14 +39,29 @@ export function PitsideScreen({ live, reconnecting, settings, themeEventLogoAsse
   const right: Side | null = live
     ? { name: live.displayRightTeam.name, score: live.displayRightTeam.score, logoUrl: teamLogo(live.displayRightTeamMatch.team) }
     : null;
-  // The registry only matches the main game's names, so the second field's logos are looked up here.
+  // The server only resolves the main game's names, so the second field's teams are matched here: the team's
+  // scoreboard name (or team name) and logo, as the main board shows them.
   const secondTeams = live && Array.isArray(live.secondGame) && live.secondGame.length >= 2 ? live.secondGame : null;
-  const second = secondTeams?.slice(0, 2).map((team): Side => ({ name: team.name, score: team.score, logoUrl: teamLogo(matchTeamName(team.name, teams).team) }));
+  const second = secondTeams?.slice(0, 2).map((team): Side => {
+    const match = matchTeamName(team.name, teams).team;
+    const name = match ? match.scoreboardDisplayName.trim() || match.canonicalName.trim() : team.name;
+    return { name, score: team.score, logoUrl: teamLogo(match) };
+  });
 
   const inBreak = live?.period === "BREAK";
   const clockSeconds = live ? (inBreak ? live.breakTimer.value : live.gameTimer.value) : 0;
   const urgent = Boolean(live && !inBreak && live.gameTimer.state === 2 && live.gameTimer.value <= 10);
   const showGameLeft = Boolean(live && inBreak && live.gameTimer.value > 0);
+  // A base or towel waiting for the referee: the clock is stopped, so say why until the point is decided.
+  const heldSide = live && !inBreak ? teamEventSide(live.teamEvent, live.sidesSwitched) : null;
+  const isBase = Boolean(live?.teamEvent.startsWith("base"));
+  const heldWord = isBase ? (eventWords?.base ?? "BASE") : (eventWords?.towel ?? "TOWEL");
+  // The score waiting for approval flickers: the base team's, or the other team's on a towel (they get the point).
+  const pendingSide = heldSide && (isBase ? heldSide : heldSide === "left" ? "right" : "left");
+  const scoreClass = (side: "left" | "right") => `pitside-score is-${side}${pendingSide === side ? " is-pending" : ""}`;
+
+  const mainNames = useMatchedNameSize();
+  const stripNames = useMatchedNameSize();
 
   const style = { "--pit-left": settings.pitsideLeftColor, "--pit-right": settings.pitsideRightColor } as CSSProperties;
   // Real moments only fire with a match on; an Operations test can also play over the idle screen.
@@ -61,11 +79,29 @@ export function PitsideScreen({ live, reconnecting, settings, themeEventLogoAsse
       {screen === "board" && left && right && live ? (
         <>
           <div className="pitside-board">
-            <div className="pitside-score is-left">{left.score}</div>
-            <PitsideName className="pitside-name is-left" text={left.name} minScale={84 / 132} />
+            <div className={scoreClass("left")}>
+              <span>{left.score}</span>
+            </div>
+            <PitsideName
+              className="pitside-name is-left"
+              text={left.name}
+              minScale={84 / 132}
+              preferTwoLines
+              maxSize={mainNames.maxSize}
+              onFit={mainNames.onFitFirst}
+            />
             <div className="pitside-evlogo">{eventLogoUrl ? <img src={eventLogoUrl} alt="" /> : null}</div>
-            <PitsideName className="pitside-name is-right" text={right.name} minScale={84 / 132} />
-            <div className="pitside-score is-right">{right.score}</div>
+            <PitsideName
+              className="pitside-name is-right"
+              text={right.name}
+              minScale={84 / 132}
+              preferTwoLines
+              maxSize={mainNames.maxSize}
+              onFit={mainNames.onFitSecond}
+            />
+            <div className={scoreClass("right")}>
+              <span>{right.score}</span>
+            </div>
 
             <TeamLogo className="pitside-tlogo is-left" side={left} />
             <TeamLogo className="pitside-tlogo is-right" side={right} />
@@ -73,11 +109,23 @@ export function PitsideScreen({ live, reconnecting, settings, themeEventLogoAsse
             {second ? (
               <div className="pitside-field2">
                 <TeamLogo className="pitside-f2-logo" side={second[0]} />
-                <PitsideName className="pitside-f2-name" text={second[0].name} minScale={48 / 80} />
+                <PitsideName
+                  className="pitside-f2-name"
+                  text={second[0].name}
+                  minScale={48 / 80}
+                  maxSize={stripNames.maxSize}
+                  onFit={stripNames.onFitFirst}
+                />
                 <div className="pitside-f2-score is-left">{second[0].score}</div>
                 <div className="pitside-f2-clock">{live.secondGameTimer ? formatClock(live.secondGameTimer.value) : ""}</div>
                 <div className="pitside-f2-score is-right">{second[1].score}</div>
-                <PitsideName className="pitside-f2-name is-right" text={second[1].name} minScale={48 / 80} />
+                <PitsideName
+                  className="pitside-f2-name is-right"
+                  text={second[1].name}
+                  minScale={48 / 80}
+                  maxSize={stripNames.maxSize}
+                  onFit={stripNames.onFitSecond}
+                />
                 <TeamLogo className="pitside-f2-logo" side={second[1]} />
               </div>
             ) : null}
@@ -87,7 +135,15 @@ export function PitsideScreen({ live, reconnecting, settings, themeEventLogoAsse
           <div className={`pitside-clock${inBreak ? " is-break" : ""}${urgent ? " is-urgent" : ""}`}>
             <div className="pitside-digits">{formatClock(clockSeconds)}</div>
             <div className="pitside-rule" />
-            <div className={`pitside-label ${inBreak ? "is-break" : "is-game"}`}>{inBreak ? "BREAK" : "GAME"}</div>
+            {heldSide ? (
+              <div className={`pitside-label is-held is-${heldSide}`}>
+                {heldSide === "left" ? <HeldArrow side="left" /> : null}
+                {heldWord}
+                {heldSide === "right" ? <HeldArrow side="right" /> : null}
+              </div>
+            ) : (
+              <div className={`pitside-label ${inBreak ? "is-break" : "is-game"}`}>{inBreak ? "BREAK" : "GAME"}</div>
+            )}
             {showGameLeft ? (
               <div className="pitside-gameleft">
                 GAME LEFT<b>{formatClock(live.gameTimer.value)}</b>
@@ -109,9 +165,18 @@ export function PitsideScreen({ live, reconnecting, settings, themeEventLogoAsse
       )}
 
       {playing ? (
-        <PitsideMomentLayer key={playing.id} moment={playing} leftColor={settings.pitsideLeftColor} rightColor={settings.pitsideRightColor} logoUrl={assetUrl} />
+        <PitsideMomentLayer key={playing.id} moment={playing} leftColor={settings.pitsideLeftColor} rightColor={settings.pitsideRightColor} logoUrl={assetUrl} words={eventWords} />
       ) : null}
     </div>
+  );
+}
+
+/** Points at the team the base or towel is for. */
+function HeldArrow({ side }: { side: "left" | "right" }) {
+  return (
+    <svg className="pitside-held-arrow" viewBox="0 0 10 12" aria-hidden>
+      <path d={side === "left" ? "M10 0 L0 6 L10 12 Z" : "M0 0 L10 6 L0 12 Z"} fill="currentColor" />
+    </svg>
   );
 }
 

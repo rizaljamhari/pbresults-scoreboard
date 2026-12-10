@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { normalizeLiveState } from "../../../shared/normalize";
-import { defaultSettings } from "../../../shared/theme";
+import { defaultSettings, teamRecordSchema } from "../../../shared/theme";
 import { PitsideScreen, splitCredit } from "./PitsideScreen";
 
 const settings = { ...defaultSettings, pitsideCredit: "Powered by Goro And Friends · malaysiapb.com" };
@@ -38,6 +38,42 @@ describe("PitsideScreen", () => {
     expect(html).toContain("GAME LEFT<b>02:52</b>");
     expect(html).toContain("RACUN");
     expect(html).toContain("02:55");
+  });
+
+  it("shows the second field's teams by their team names, like the main board", () => {
+    const at = new Date(0).toISOString();
+    const teams = [
+      teamRecordSchema.parse({ id: "t1", canonicalName: "RACUN NUSANTARA", shortName: "RACUN", createdAt: at, updatedAt: at }),
+      teamRecordSchema.parse({ id: "t2", canonicalName: "CHAOS BANDITS", scoreboardDisplayName: "CHAOS", createdAt: at, updatedAt: at })
+    ];
+    const html = renderToStaticMarkup(
+      <PitsideScreen live={breakWithSecondField} reconnecting={false} settings={settings} themeEventLogoAssetId={null} assets={[]} teams={teams} />
+    );
+    expect(html).toContain("RACUN NUSANTARA");
+    expect(html).toContain(">CHAOS<");
+  });
+
+  it("says BASE toward the team while a base waits for the referee", () => {
+    const held = normalizeLiveState(
+      { state: "BASE2", period: "GAME", mainGame: [{ name: "SBJ", score: 0 }, { name: "SSG", score: 1 }], gameTimer: { value: 90, state: 0 } },
+      { sourceStatus: "ok" }
+    );
+    const html = render(held);
+    expect(html).toMatch(/pitside-label is-held is-(left|right)/);
+    expect(html).toContain("BASE");
+    expect(html).not.toContain(">GAME<");
+    // The theme's own word for a base, when it has one.
+    expect(renderToStaticMarkup(<PitsideScreen live={held} reconnecting={false} settings={settings} themeEventLogoAssetId={null} assets={[]} teams={[]} eventWords={{ towel: "TOWEL", base: "POINT", winner: "WINNER" }} />)).toContain("POINT");
+    // The base team's own score waits for the point.
+    const side = /is-held is-(left|right)/.exec(html)![1];
+    expect(html).toContain(`pitside-score is-${side} is-pending`);
+  });
+
+  it("flickers the other team's score on a towel: they get the point", () => {
+    const html = render(normalizeLiveState({ state: "TOWEL2", period: "GAME", mainGame: [{ name: "SBJ", score: 0 }, { name: "SSG", score: 0 }] }, { sourceStatus: "ok" }));
+    const side = /is-held is-(left|right)/.exec(html)![1];
+    expect(html).toContain(`pitside-score is-${side === "left" ? "right" : "left"} is-pending`);
+    expect(html.match(/is-pending/g)).toHaveLength(1);
   });
 
   it("hides the second field strip when the feed has none", () => {

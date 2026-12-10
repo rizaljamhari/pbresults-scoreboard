@@ -1,16 +1,35 @@
-import { useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
+import { fitTextToBox } from "../FitText";
 import { MOMENT_DURATION_MS, type PitsideMoment } from "./pitsideMoments";
 import { PitsideName } from "./PitsideName";
+import type { ThemeDefinition } from "../../../shared/theme";
+
+/** The event words, as the on-air theme's event card says them (Theme → Event card). */
+export type PitsideEventWords = { towel: string; base: string; winner: string };
+
+export const DEFAULT_EVENT_WORDS: PitsideEventWords = { towel: "TOWEL", base: "BASE!", winner: "WINNER" };
+
+/** The theme's towel (its "concede" card), base and winner text; the pit TV keeps its own font and colours. */
+export function eventWordsFromTheme(theme: Pick<ThemeDefinition, "teamEventOverlay"> | null | undefined): PitsideEventWords {
+  if (!theme) return DEFAULT_EVENT_WORDS;
+  const { concede, base, winner } = theme.teamEventOverlay;
+  return {
+    towel: concede.text.trim() || DEFAULT_EVENT_WORDS.towel,
+    base: base.text.trim() || DEFAULT_EVENT_WORDS.base,
+    winner: winner.text.trim() || DEFAULT_EVENT_WORDS.winner
+  };
+}
 
 type Props = {
   moment: PitsideMoment;
   leftColor: string;
   rightColor: string;
   logoUrl: (assetId: string | null) => string | null;
+  words?: PitsideEventWords;
 };
 
 /** One full-screen moment, ported from docs/mockups/pitside.html. Keyed by moment id, so each one starts fresh. */
-export function PitsideMomentLayer({ moment, leftColor, rightColor, logoUrl }: Props) {
+export function PitsideMomentLayer({ moment, leftColor, rightColor, logoUrl, words = DEFAULT_EVENT_WORDS }: Props) {
   const side = moment.kind === "timeout" ? "left" : moment.side;
   const color = side === "left" ? leftColor : rightColor;
   const style = {
@@ -33,7 +52,7 @@ export function PitsideMomentLayer({ moment, leftColor, rightColor, logoUrl }: P
   }
 
   const logo = logoUrl(moment.team.logoAssetId);
-  const team = <PitsideName className="pitside-fx-team" text={moment.team.name} minScale={120 / 230} />;
+  const team = <PitsideName className="pitside-fx-team" text={moment.team.name} minScale={0.6} preferTwoLines />;
 
   if (moment.kind === "base") {
     return (
@@ -47,7 +66,7 @@ export function PitsideMomentLayer({ moment, leftColor, rightColor, logoUrl }: P
             <HeroLogo url={logo} name={moment.team.name} />
           </div>
           <Words>
-            <div className="pitside-fx-big">BASE!</div>
+            <EventWord text={words.base} />
             {team}
           </Words>
         </div>
@@ -57,7 +76,7 @@ export function PitsideMomentLayer({ moment, leftColor, rightColor, logoUrl }: P
   }
 
   if (moment.kind !== "winner") {
-    const letters = [..."TOWEL"];
+    const letters = [...words.towel];
     return (
       <div className={className} style={style}>
         <div className="pitside-fx-wash" />
@@ -74,14 +93,14 @@ export function PitsideMomentLayer({ moment, leftColor, rightColor, logoUrl }: P
             <FlagHand color={color} logo={logo} name={moment.team.name} mirrored={side === "right"} />
           </div>
           <Words>
-            <div className="pitside-fx-big">
+            <EventWord text={words.towel}>
               {letters.map((letter, i) => (
                 // The word blows in from the flag's side.
-                <span key={i} style={{ "--i": side === "left" ? i : letters.length - 1 - i } as CSSProperties}>
-                  {letter}
+                <span key={i} className="pitside-fx-letter" style={{ "--i": side === "left" ? i : letters.length - 1 - i } as CSSProperties}>
+                  {letter === " " ? "\u00a0" : letter}
                 </span>
               ))}
-            </div>
+            </EventWord>
             {team}
           </Words>
         </div>
@@ -99,7 +118,7 @@ export function PitsideMomentLayer({ moment, leftColor, rightColor, logoUrl }: P
           <HeroLogo url={logo} name={moment.team.name} />
         </div>
         <Words>
-          <div className="pitside-fx-big">WINNER</div>
+          <EventWord text={words.winner} />
           {team}
           <div className="pitside-fx-final">
             <small>FINAL</small>
@@ -108,6 +127,21 @@ export function PitsideMomentLayer({ moment, leftColor, rightColor, logoUrl }: P
         </Words>
       </div>
       <Confetti color={color} />
+    </div>
+  );
+}
+
+/** The event word at its full size, shrunk only when the theme's word is too wide for the column. */
+function EventWord({ text, children }: { text: string; children?: ReactNode }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    if (ref.current) fitTextToBox(ref.current, 0.3, false);
+  });
+  return (
+    <div className="pitside-fx-big">
+      <span ref={ref} className="pitside-fx-word">
+        {children ?? text}
+      </span>
     </div>
   );
 }

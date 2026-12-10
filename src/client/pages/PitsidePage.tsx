@@ -4,6 +4,7 @@ import { useAssets, useLiveState, useRuntimeVersionWatcher, useSettings, useTeam
 import { ScaledCanvasFrame } from "../components/ScaledCanvasFrame";
 import { PitsideScreen } from "../components/pitside/PitsideScreen";
 import { usePitsideMoments } from "../components/pitside/pitsideMoments";
+import { eventWordsFromTheme } from "../components/pitside/PitsideMomentLayer";
 import { useOverlayReporter } from "../overlayReporter";
 import "../pitside.css";
 
@@ -20,6 +21,9 @@ export function PitsidePage() {
   // The on-air theme, for its event logo; refreshed when a theme is saved or put on air.
   const theme = useTheme(settings.data?.publishedThemeId ?? undefined, true);
   const appEvents = useAppEvents();
+  // Themes set the event logo either as its image or as its background image; use whichever is set.
+  const eventLogo = theme.data?.components.eventLogo;
+  const themeEventLogo = eventLogo?.assetId ?? (eventLogo?.backgroundImageMode === "asset" ? eventLogo.backgroundImageAssetId : null) ?? null;
   useOverlayReporter("pitside", null, live.data);
   const moment = usePitsideMoments(live.data, settings.data?.pitsideAnimations ?? true);
 
@@ -43,7 +47,8 @@ export function PitsidePage() {
               reconnecting={reconnecting}
               moment={moment}
               settings={settings.data}
-              themeEventLogoAssetId={theme.data?.components.eventLogo.assetId ?? null}
+              themeEventLogoAssetId={themeEventLogo}
+              eventWords={theme.data ? eventWordsFromTheme(theme.data) : undefined}
               assets={assets.data ?? []}
               teams={teams.data ?? []}
             />
