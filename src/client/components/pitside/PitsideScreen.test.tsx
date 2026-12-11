@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { normalizeLiveState } from "../../../shared/normalize";
 import { defaultSettings, teamRecordSchema } from "../../../shared/theme";
-import { PitsideScreen, splitCredit } from "./PitsideScreen";
+import { PitsideScreen, creditNames, splitCredit } from "./PitsideScreen";
 
 const settings = { ...defaultSettings, pitsideCredit: "Powered by Goro And Friends · malaysiapb.com" };
 
@@ -112,5 +112,28 @@ describe("splitCredit", () => {
   it("dims the lead-in up to “by” and keeps the rest bright", () => {
     expect(splitCredit("Powered by Goro And Friends · malaysiapb.com")).toEqual({ lead: "Powered by", names: "Goro And Friends · malaysiapb.com" });
     expect(splitCredit("malaysiapb.com")).toEqual({ lead: "", names: "malaysiapb.com" });
+  });
+});
+
+describe("sponsor line logos", () => {
+  const assets = [{ id: "goro", url: "/uploads/goro.png" }, { id: "mpb", url: "/uploads/mpb.svg" }] as never;
+  const draw = (credit: string, logos: Array<string | null>) =>
+    renderToStaticMarkup(
+      <PitsideScreen live={null} reconnecting={false} settings={{ ...settings, pitsideCredit: credit, pitsideCreditLogoAssetIds: logos }} themeEventLogoAssetId={null} assets={assets} teams={[]} />
+    );
+
+  it("puts each name's logo before it, in order", () => {
+    const html = draw("Powered by Goro And Friends · malaysiapb.com", ["goro", "mpb"]);
+    expect(html).toMatch(/Powered by<\/span><span class="pitside-credit-name"><img src="\/uploads\/goro.png"[^>]*><b>Goro And Friends<\/b><\/span><b>·<\/b><span class="pitside-credit-name"><img src="\/uploads\/mpb.svg"[^>]*><b>malaysiapb.com<\/b>/);
+  });
+
+  it("leaves out a missing logo, and hides the line without text", () => {
+    expect(draw("Powered by Goro And Friends · malaysiapb.com", [null, "mpb"])).not.toContain("goro.png");
+    expect(draw("", ["goro"])).not.toContain("pitside-credit");
+  });
+
+  it("splits the names on the dot", () => {
+    expect(creditNames("Powered by Goro And Friends · malaysiapb.com")).toEqual(["Goro And Friends", "malaysiapb.com"]);
+    expect(creditNames("malaysiapb.com")).toEqual(["malaysiapb.com"]);
   });
 });

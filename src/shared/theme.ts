@@ -966,8 +966,12 @@ export const settingsSchema = z.object({
   pitsideLeftColor: z.string().regex(/^#[0-9a-f]{6}$/i).default("#e23b3b"),
   pitsideRightColor: z.string().regex(/^#[0-9a-f]{6}$/i).default("#2f7bf5"),
   pitsideCredit: z.string().trim().max(120).default(""),
+  /** A logo before each name of the sponsor line, in order ("Goro And Friends · malaysiapb.com": two); null for none. */
+  pitsideCreditLogoAssetIds: z.array(z.string().nullable()).max(6).default([]),
   /** Pit TV full-screen animations for towel, base, winner and timeout (switched from Operations). */
   pitsideAnimations: z.boolean().default(true),
+  /** How rich the animations are: best for laptops, normal for TV sticks, low for the weakest TVs. A screen's ?fx= overrides it. */
+  pitsideEffects: z.enum(["best", "normal", "low"]).default("normal"),
   /** "Always show time during animation": the clock moves to a plate instead of hiding while one plays. */
   pitsideClockDuringAnimations: z.boolean().default(false),
   /** % of the picture kept clear on every side, for TVs that crop the edges (overscan). */
@@ -1388,7 +1392,9 @@ export const defaultSettings: AppSettings = {
   pitsideLeftColor: "#e23b3b",
   pitsideRightColor: "#2f7bf5",
   pitsideCredit: "",
+  pitsideCreditLogoAssetIds: [],
   pitsideAnimations: true,
+  pitsideEffects: "normal",
   pitsideClockDuringAnimations: false,
   pitsideEdgeInset: 0
 };

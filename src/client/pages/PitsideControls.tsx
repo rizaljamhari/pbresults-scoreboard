@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { PitsideCue } from "../../shared/appEvents";
 import type { AppSettings } from "../../shared/theme";
 import { api } from "../api";
-import { Button, SettingRow, Switch } from "../components/admin/kit";
+import { Button, Segmented, SettingRow, Switch } from "../components/admin/kit";
 import { showToast } from "../toast";
 
 const TESTS: Array<{ label: string; cue: Extract<PitsideCue, { cue: "test" }> }> = [
@@ -56,6 +56,21 @@ export function PitsideControls({ settings, onSaved }: { settings: AppSettings; 
           label="Pit TV animations"
           checked={settings.pitsideAnimations}
           onChange={(pitsideAnimations) => void save({ pitsideAnimations })}
+        />
+      </SettingRow>
+      <SettingRow
+        title="Animation quality"
+        hint="Best for a laptop or PC. Normal for TV sticks and Google TVs. Low if animations still stutter. One screen can override it with ?fx=best in its address."
+      >
+        <Segmented
+          label="Animation quality"
+          value={settings.pitsideEffects}
+          options={[
+            { value: "best", label: "Best" },
+            { value: "normal", label: "Normal" },
+            { value: "low", label: "Low" }
+          ]}
+          onChange={(pitsideEffects) => void save({ pitsideEffects })}
         />
       </SettingRow>
       <SettingRow title="Test" hint="Plays on every pit TV with the teams on now, even with animations off.">

@@ -3,9 +3,16 @@ import { fitTextToBox } from "../FitText";
 import { MOMENT_DURATION_MS, type PitsideMoment } from "./pitsideMoments";
 import { PitsideName } from "./PitsideName";
 import type { ThemeDefinition } from "../../../shared/theme";
+import raysUrl from "./pitside-rays.png";
 
 /** The event words, as the on-air theme's event card says them (Theme → Event card). */
 export type PitsideEventWords = { towel: string; base: string; winner: string };
+
+/**
+ * Animation quality. best: everything, for a laptop. normal: confetti at half resolution with fewer pieces and no
+ * blurred shadows, for TV sticks. low: no confetti, rays, wind, paint drops or waving flag, for the weakest TVs.
+ */
+export type PitsideEffects = "best" | "normal" | "low";
 
 export const DEFAULT_EVENT_WORDS: PitsideEventWords = { towel: "TOWEL", base: "BASE!", winner: "WINNER" };
 
@@ -26,10 +33,11 @@ type Props = {
   rightColor: string;
   logoUrl: (assetId: string | null) => string | null;
   words?: PitsideEventWords;
+  effects?: PitsideEffects;
 };
 
 /** One full-screen moment, ported from docs/mockups/pitside.html. Keyed by moment id, so each one starts fresh. */
-export function PitsideMomentLayer({ moment, leftColor, rightColor, logoUrl, words = DEFAULT_EVENT_WORDS }: Props) {
+export function PitsideMomentLayer({ moment, leftColor, rightColor, logoUrl, words = DEFAULT_EVENT_WORDS, effects = "best" }: Props) {
   const side = moment.kind === "timeout" ? "left" : moment.side;
   const color = side === "left" ? leftColor : rightColor;
   const style = {
@@ -38,7 +46,8 @@ export function PitsideMomentLayer({ moment, leftColor, rightColor, logoUrl, wor
     "--dur": `${MOMENT_DURATION_MS[moment.kind]}ms`,
     "--dir": side === "left" ? 1 : -1
   } as CSSProperties;
-  const className = `pitside-fx is-${moment.kind} is-${side}`;
+  const className = `pitside-fx is-${moment.kind} is-${side} fx-${effects}`;
+  const low = effects === "low";
 
   if (moment.kind === "timeout") {
     return (
@@ -59,7 +68,7 @@ export function PitsideMomentLayer({ moment, leftColor, rightColor, logoUrl, wor
       <div className={className} style={style}>
         <div className="pitside-fx-wash" />
         <div className="pitside-fx-content">
-          <Splat color={color} />
+          <Splat color={color} bare={low} />
           <div className="pitside-fx-ring" />
           <div className="pitside-fx-ring is-second" />
           <div className="pitside-fx-hero">
@@ -80,17 +89,17 @@ export function PitsideMomentLayer({ moment, leftColor, rightColor, logoUrl, wor
     return (
       <div className={className} style={style}>
         <div className="pitside-fx-wash" />
-        <div className="pitside-fx-wind">
+        {low ? null : <div className="pitside-fx-wind">
           {Array.from({ length: 9 }, (_, i) => (
             <i
               key={i}
               style={{ top: 90 + i * 105 + (i % 2) * 30, width: 260 + (i % 3) * 140, "--t": `${0.8 + (i % 4) * 0.15}s`, "--d": `${0.15 + i * 0.11}s` } as CSSProperties}
             />
           ))}
-        </div>
+        </div>}
         <div className="pitside-fx-content">
           <div className="pitside-fx-hero">
-            <FlagHand color={color} logo={logo} name={moment.team.name} mirrored={side === "right"} />
+            <FlagHand color={color} logo={logo} name={moment.team.name} mirrored={side === "right"} still={low} />
           </div>
           <Words>
             <EventWord text={words.towel}>
@@ -111,7 +120,8 @@ export function PitsideMomentLayer({ moment, leftColor, rightColor, logoUrl, wor
   return (
     <div className={className} style={style}>
       <div className="pitside-fx-wash" />
-      <div className="pitside-fx-rays" />
+      {/* A small image the TV turns as it is, instead of a screen-sized gradient it has to draw first. */}
+      {low ? null : <img className="pitside-fx-rays" src={raysUrl} alt="" />}
       <div className="pitside-fx-flash" />
       <div className="pitside-fx-content">
         <div className="pitside-fx-hero">
@@ -126,7 +136,7 @@ export function PitsideMomentLayer({ moment, leftColor, rightColor, logoUrl, wor
           </div>
         </Words>
       </div>
-      <Confetti color={color} />
+      {low ? null : <Confetti color={color} level={CONFETTI[effects]} />}
     </div>
   );
 }
@@ -135,8 +145,14 @@ export function PitsideMomentLayer({ moment, leftColor, rightColor, logoUrl, wor
 function EventWord({ text, children }: { text: string; children?: ReactNode }) {
   const ref = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
-    if (ref.current) fitTextToBox(ref.current, 0.3, false);
-  });
+    const element = ref.current;
+    if (!element) return;
+    // Measured with the towel's letters at rest: mid blow-in they stick out toward the flag, and on the right side that
+    // reads as a wider word, so it came out smaller than on the left.
+    element.classList.add("is-measuring");
+    fitTextToBox(element, 0.3, false);
+    element.classList.remove("is-measuring");
+  }, [text]);
   return (
     <div className="pitside-fx-big">
       <span ref={ref} className="pitside-fx-word">
@@ -164,7 +180,7 @@ function HeroLogo({ url, name }: { url: string | null; name: string }) {
 }
 
 /** A paintball splat: a lumpy blob with spikes, flung droplets and drips. A fresh random shape each hit. */
-function Splat({ color }: { color: string }) {
+function Splat({ color, bare }: { color: string; bare: boolean }) {
   const shape = useMemo(() => {
     const rnd = Math.random;
     const cx = 600;
@@ -199,10 +215,10 @@ function Splat({ color }: { color: string }) {
           <path d={shape.path} fill={color} />
           <path d={shape.path} fill="#fff" opacity=".16" transform="translate(250 230) scale(.55)" />
         </g>
-        {shape.drips.map((drip, i) => (
+        {bare ? null : shape.drips.map((drip, i) => (
           <rect key={`drip-${i}`} className="pitside-fx-drip" style={{ "--d": `${drip.delay}s` } as CSSProperties} x={drip.x} y={830} width={drip.width} height={drip.length} rx={drip.width / 2} fill={color} />
         ))}
-        {shape.drops.map((drop, i) => (
+        {bare ? null : shape.drops.map((drop, i) => (
           <circle key={`drop-${i}`} className="pitside-fx-drop" style={{ "--d": `${drop.delay}s` } as CSSProperties} cx={drop.x} cy={drop.y} r={drop.r} fill={color} />
         ))}
       </svg>
@@ -214,7 +230,7 @@ const FLAG_A = "M11 -1000 C160 -1040 300 -960 450 -1000 C500 -1013 550 -1006 600
 const FLAG_B = "M11 -1000 C160 -960 300 -1040 450 -1000 C500 -987 550 -990 600 -1006 L600 -652 C550 -636 500 -632 450 -645 C300 -685 160 -605 11 -640 Z";
 
 /** A gloved hand in a team-colour sleeve rises from the bottom edge and waves a white flag carrying the team's logo. */
-function FlagHand({ color, logo, name, mirrored }: { color: string; logo: string | null; name: string; mirrored: boolean }) {
+function FlagHand({ color, logo, name, mirrored, still }: { color: string; logo: string | null; name: string; mirrored: boolean; still: boolean }) {
   const inked = useInkBox(logo);
   return (
     <svg viewBox="0 0 900 1080" aria-hidden>
@@ -223,22 +239,22 @@ function FlagHand({ color, logo, name, mirrored }: { color: string; logo: string
           <stop offset="0" stopColor="#ffffff" />
           <stop offset=".5" stopColor="#d9dad6" />
           <stop offset="1" stopColor="#ffffff" />
-          <animateTransform attributeName="gradientTransform" type="translate" from="0 0" to="1 0" dur=".9s" repeatCount="indefinite" />
+          {still ? null : <animateTransform attributeName="gradientTransform" type="translate" from="0 0" to="1 0" dur=".9s" repeatCount="indefinite" />}
         </linearGradient>
       </defs>
       <g transform="translate(230 1190)">
         <g>
-          <animateTransform attributeName="transform" type="rotate" values="-15;9;-15" dur="1.1s" calcMode="spline" keySplines=".45 0 .55 1;.45 0 .55 1" repeatCount="indefinite" />
+          {still ? null : <animateTransform attributeName="transform" type="rotate" values="-15;9;-15" dur="1.1s" calcMode="spline" keySplines=".45 0 .55 1;.45 0 .55 1" repeatCount="indefinite" />}
           <rect x="-11" y="-1010" width="22" height="660" rx="11" fill="#c9cbd0" />
           <circle cx="0" cy="-1016" r="20" fill="#e9eaee" />
           <g className="pitside-fx-cloth">
             <path d={FLAG_A} fill="url(#pitside-folds)" stroke="rgba(0,0,0,.08)" strokeWidth="2">
-              <animate attributeName="d" values={`${FLAG_A};${FLAG_B};${FLAG_A}`} dur=".9s" repeatCount="indefinite" />
+              {still ? null : <animate attributeName="d" values={`${FLAG_A};${FLAG_B};${FLAG_A}`} dur=".9s" repeatCount="indefinite" />}
             </path>
             {/* Un-mirrored on the right so text in a logo still reads. */}
             <g transform={mirrored ? "translate(610 0) scale(-1 1)" : undefined}>
               <g>
-                <animateTransform attributeName="transform" type="translate" values="0 -8;0 10;0 -8" dur=".9s" repeatCount="indefinite" />
+                {still ? null : <animateTransform attributeName="transform" type="translate" values="0 -8;0 10;0 -8" dur=".9s" repeatCount="indefinite" />}
                 {logo && inked ? (
                   // Fit the logo's visible part, not its file: many logos carry a wide transparent margin.
                   <svg x="105" y="-960" width="400" height="280" viewBox={`${inked.x} ${inked.y} ${inked.w} ${inked.h}`}>
@@ -271,8 +287,18 @@ function FlagHand({ color, logo, name, mirrored }: { color: string; logo: string
 
 type Particle = { x: number; y: number; vx: number; vy: number; g: number; life: number; decay: number; c: string; spark?: boolean; w?: number; h?: number; r?: number; vr?: number };
 
+type ConfettiLevel = { scale: number; perFrame: number; burst: number; squareSparks: boolean };
+
+/** Normal: a half-resolution canvas stretched to fit, half the pieces and square sparks, so a TV stick keeps up. */
+const CONFETTI: Record<Exclude<PitsideEffects, "low">, ConfettiLevel> = {
+  // Three-quarter resolution: drawing a full-size canvas each frame cost a TV stick about 10 fps.
+  best: { scale: 0.75, perFrame: 3, burst: 50, squareSparks: false },
+  normal: { scale: 0.5, perFrame: 2, burst: 40, squareSparks: true }
+};
+
 /** Confetti and firework bursts for the winner, on one canvas, for about 2.6 s. */
-function Confetti({ color }: { color: string }) {
+function Confetti({ color, level }: { color: string; level: ConfettiLevel }) {
+  const { scale, perFrame, burst: burstSize, squareSparks } = level;
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -286,15 +312,16 @@ function Confetti({ color }: { color: string }) {
     let frame = 0;
 
     const burst = (x: number, y: number) => {
-      for (let i = 0; i < 70; i += 1) {
-        const angle = (Math.PI * 2 * i) / 70;
+      const count = burstSize;
+      for (let i = 0; i < count; i += 1) {
+        const angle = (Math.PI * 2 * i) / count;
         const speed = 7 + Math.random() * 6;
         parts.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, g: 0.12, life: 1, decay: 0.016 + Math.random() * 0.01, spark: true, c: palette[i % palette.length] });
       }
     };
     const loop = (now: number) => {
       if (now < emitUntil) {
-        for (let i = 0; i < 4; i += 1) {
+        for (let i = 0; i < perFrame; i += 1) {
           parts.push({
             x: Math.random() * 1920, y: -20, vx: (Math.random() - 0.5) * 4, vy: 4 + Math.random() * 5, g: 0.08, life: 1, decay: 0.004,
             w: 14 + Math.random() * 12, h: 8 + Math.random() * 8, r: Math.random() * 6, vr: (Math.random() - 0.5) * 0.3, c: palette[Math.floor(Math.random() * palette.length)]
@@ -305,7 +332,8 @@ function Confetti({ color }: { color: string }) {
           nextBurst = now + 420 + Math.random() * 300;
         }
       }
-      context.clearRect(0, 0, 1920, 1080);
+      context.setTransform(1, 0, 0, 1, 0, 0);
+      context.clearRect(0, 0, 1920 * scale, 1080 * scale);
       parts = parts.filter((p) => p.life > 0 && p.y < 1120);
       for (const p of parts) {
         p.vy += p.g;
@@ -317,16 +345,21 @@ function Confetti({ color }: { color: string }) {
         if (p.spark) {
           p.vx *= 0.97;
           p.vy *= 0.97;
-          context.beginPath();
-          context.arc(p.x, p.y, 5, 0, Math.PI * 2);
-          context.fill();
+          context.setTransform(scale, 0, 0, scale, 0, 0);
+          if (squareSparks) {
+            context.fillRect(p.x - 4, p.y - 4, 8, 8);
+          } else {
+            context.beginPath();
+            context.arc(p.x, p.y, 5, 0, Math.PI * 2);
+            context.fill();
+          }
         } else {
           p.r = (p.r ?? 0) + (p.vr ?? 0);
-          context.save();
-          context.translate(p.x, p.y);
-          context.rotate(p.r);
+          // One setTransform instead of save/translate/rotate/restore per piece.
+          const cos = Math.cos(p.r) * scale;
+          const sin = Math.sin(p.r) * scale;
+          context.setTransform(cos, sin, -sin, cos, p.x * scale, p.y * scale);
           context.fillRect(-(p.w ?? 0) / 2, -(p.h ?? 0) / 2, p.w ?? 0, Math.abs(Math.cos(p.r * 2)) * (p.h ?? 0) + 2);
-          context.restore();
         }
       }
       context.globalAlpha = 1;
@@ -334,9 +367,9 @@ function Confetti({ color }: { color: string }) {
     };
     frame = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frame);
-  }, [color]);
+  }, [color, scale, perFrame, burstSize, squareSparks]);
 
-  return <canvas ref={ref} className="pitside-fx-confetti" width={1920} height={1080} />;
+  return <canvas ref={ref} className="pitside-fx-confetti" width={1920 * scale} height={1080 * scale} />;
 }
 
 type InkBox = { x: number; y: number; w: number; h: number; width: number; height: number };

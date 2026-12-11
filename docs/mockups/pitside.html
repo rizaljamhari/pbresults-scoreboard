@@ -160,9 +160,8 @@
   .side-r .words { right: 1000px; align-items: flex-end; text-align: right; }
   .fx .hero svg { width: 100%; height: 100%; }
 
-  /* Shared: the whole layer leaves toward the far side at the end. */
-  .fx.base, .fx.towel { animation: fxExit var(--dur) linear forwards; }
-  @keyframes fxExit { 0%, 88% { transform: none; } 100% { transform: translateX(calc(var(--dir) * 105%)); } }
+  /* Shared: base and towel fade out at the end, like the winner (winExit, below). */
+  .fx.base, .fx.towel { animation: winExit var(--dur) linear forwards; }
 
   /* Base hit: a paintball in the team colour hits the glass and splats. */
   .base .wash { inset: 0; background: rgba(5,7,10,.95); animation: washFade .2s both; }

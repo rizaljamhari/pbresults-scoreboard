@@ -19,13 +19,15 @@ export const settingsFormFields = [
   "pitsideLeftColor",
   "pitsideRightColor",
   "pitsideCredit",
+  "pitsideCreditLogoAssetIds",
   "pitsideClockDuringAnimations"
 ] as const satisfies ReadonlyArray<keyof AppSettings>;
 
 export type SettingsDraft = Pick<AppSettings, (typeof settingsFormFields)[number]>;
 
 export function areSettingsEqual(left: SettingsDraft, right: SettingsDraft): boolean {
-  return settingsFormFields.every((field) => left[field] === right[field]);
+  // The sponsor logos are a list: compare their contents, not the array.
+  return settingsFormFields.every((field) => JSON.stringify(left[field]) === JSON.stringify(right[field]));
 }
 
 export function createSettingsDraft(source: SettingsDraft): SettingsDraft {

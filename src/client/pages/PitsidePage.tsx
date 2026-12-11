@@ -4,7 +4,7 @@ import { useAssets, useLiveState, useRuntimeVersionWatcher, useSettings, useTeam
 import { ScaledCanvasFrame } from "../components/ScaledCanvasFrame";
 import { PitsideScreen } from "../components/pitside/PitsideScreen";
 import { usePitsideMoments } from "../components/pitside/pitsideMoments";
-import { eventWordsFromTheme } from "../components/pitside/PitsideMomentLayer";
+import { eventWordsFromTheme, type PitsideEffects } from "../components/pitside/PitsideMomentLayer";
 import { useOverlayReporter } from "../overlayReporter";
 import "../pitside.css";
 
@@ -36,6 +36,8 @@ export function PitsidePage() {
   // A TV that crops differently from the others can override the setting with ?inset= in its URL.
   const inset = edgeInsetFromUrl() ?? settings.data?.pitsideEdgeInset ?? 0;
   const guides = useEdgeGuides();
+  // Same for animation quality: /pitside?fx=best on a laptop while the TVs keep the setting.
+  const effects = effectsFromUrl() ?? settings.data?.pitsideEffects ?? "normal";
 
   return (
     <div className="pitside-page">
@@ -46,6 +48,7 @@ export function PitsidePage() {
               live={live.data}
               reconnecting={reconnecting}
               moment={moment}
+              effects={effects}
               settings={settings.data}
               themeEventLogoAssetId={themeEventLogo}
               eventWords={theme.data ? eventWordsFromTheme(theme.data) : undefined}
@@ -79,6 +82,12 @@ function edgeInsetFromUrl() {
   const raw = new URLSearchParams(window.location.search).get("inset");
   const value = Number(raw);
   return raw !== null && raw.trim() !== "" && Number.isFinite(value) ? Math.min(10, Math.max(0, value)) : null;
+}
+
+/** `/pitside?fx=low`: this screen's animation quality, whatever the setting says. */
+function effectsFromUrl(): PitsideEffects | null {
+  const raw = new URLSearchParams(window.location.search).get("fx");
+  return raw === "best" || raw === "normal" || raw === "low" ? raw : null;
 }
 
 /** Operations' "Show edge guides": a frame on the very edge of the picture, so the crew can see what the TV crops. */

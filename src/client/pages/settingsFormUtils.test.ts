@@ -28,6 +28,8 @@ const sample: AppSettings = {
   pitsideCredit: "",
   pitsideAnimations: true,
   pitsideClockDuringAnimations: false,
+  pitsideEffects: "normal",
+  pitsideCreditLogoAssetIds: [],
   pitsideEdgeInset: 0
 };
 
@@ -51,6 +53,7 @@ describe("settingsFormUtils", () => {
       pitsideLeftColor: "#e23b3b",
       pitsideRightColor: "#2f7bf5",
       pitsideCredit: "",
+      pitsideCreditLogoAssetIds: [],
       pitsideClockDuringAnimations: false
     });
   });
@@ -63,6 +66,10 @@ describe("settingsFormUtils", () => {
     expect(areSettingsEqual(sample, { ...sample, brandLogoAssetId: "asset-1" })).toBe(false);
     expect(areSettingsEqual(sample, { ...sample, brandPoweredBy: false })).toBe(false);
     expect(areSettingsEqual(sample, { ...sample, pitsideCredit: "Powered by Goro And Friends" })).toBe(false);
+    // Sponsor logos are a list: a copy with the same logos is unchanged, a different logo is a change.
+    const logos = { ...sample, pitsideCreditLogoAssetIds: ["goro", null] };
+    expect(areSettingsEqual(logos, { ...logos, pitsideCreditLogoAssetIds: ["goro", null] })).toBe(true);
+    expect(areSettingsEqual(logos, { ...logos, pitsideCreditLogoAssetIds: ["goro", "mpb"] })).toBe(false);
     expect(areSettingsEqual(sample, { ...sample, liveSource: "manual" })).toBe(false);
     expect(areSettingsEqual(sample, { ...sample, manualTimeoutSeconds: 90 })).toBe(false);
     const changedElsewhere: AppSettings = { ...sample, publishedThemeId: "theme-2", pollEnabled: false, updateAutoDownload: true };

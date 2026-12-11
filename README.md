@@ -29,7 +29,7 @@ The server listens on port `3000` by default (set `PORT` to change it). Replace 
 |---|---|---|
 | `http://localhost:3000/admin/operations` | Live control: on-air preview, team names, operator text, checks | Operator, during the event |
 | `http://localhost:3000/overlay/live` | The broadcast scoreboard, 1920 × 1080, transparent | vMix or OBS browser source |
-| `http://<this-pc>:3000/pitside` | Full-screen scoreboard for the pit TVs; add `?inset=3` for a TV that crops its edges | The TVs in the home and away pits |
+| `http://<this-pc>:3000/pitside` | Full-screen scoreboard for the pit TVs; add `?inset=3` for a TV that crops its edges, or `?fx=best` (or `low`) to override the animation quality | The TVs in the home and away pits |
 | `/overlay/preview/:themeId` | A theme rendered with live data before it goes on air | Designer |
 | `/admin/themes`, `/admin/teams`, `/admin/matches`, `/admin/assets` | Setup: themes, team list and logos, match lists, uploaded images | Before the event |
 | `/admin/settings`, `/admin/maintenance` | Score source, feed address, branding; backups, updates, remote access | Before the event |

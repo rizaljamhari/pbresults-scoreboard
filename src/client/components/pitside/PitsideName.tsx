@@ -20,7 +20,7 @@ type NameProps = {
  */
 export function PitsideName({ className, text, minScale, preferTwoLines = false, maxSize = null, onFit }: NameProps) {
   const ref = useRef<HTMLSpanElement>(null);
-  const [, remeasure] = useReducer((tick: number) => tick + 1, 0);
+  const [tick, remeasure] = useReducer((count: number) => count + 1, 0);
 
   useLayoutEffect(() => {
     const element = ref.current;
@@ -33,7 +33,25 @@ export function PitsideName({ className, text, minScale, preferTwoLines = false,
       element.style.fontSize = `${maxSize}px`;
       if (overflowsWidth(element)) element.classList.add("is-two-lines");
     }
-  });
+    // Only when something that changes the fit changes: the live feed re-renders the screen twice a second, and
+    // each fit forces several layouts, which a TV stick can't afford.
+  }, [text, minScale, preferTwoLines, maxSize, onFit, tick]);
+
+  // The box can change size without a render (the layout around it moves).
+  useEffect(() => {
+    const box = ref.current?.parentElement;
+    if (!box || typeof ResizeObserver === "undefined") return;
+    let width = box.clientWidth;
+    let height = box.clientHeight;
+    const observer = new ResizeObserver(() => {
+      if (box.clientWidth === width && box.clientHeight === height) return;
+      width = box.clientWidth;
+      height = box.clientHeight;
+      remeasure();
+    });
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, []);
 
   // A web font that finishes loading changes the text's width without a render.
   useEffect(() => {

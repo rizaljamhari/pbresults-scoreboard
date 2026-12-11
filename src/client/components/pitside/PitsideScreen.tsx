@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { Fragment, useEffect, useRef, useState, type CSSProperties } from "react";
 import { PitsideName, useMatchedNameSize } from "./PitsideName";
-import { PitsideMomentLayer, type PitsideEventWords } from "./PitsideMomentLayer";
+import { PitsideMomentLayer, type PitsideEffects, type PitsideEventWords } from "./PitsideMomentLayer";
 import type { PitsideMoment } from "./pitsideMoments";
 import { teamEventSide } from "../momentTriggers";
 import { matchTeamName } from "../../../shared/teamMatching";
@@ -11,11 +11,13 @@ export type PitsideScreenProps = {
   live: NormalizedLiveState | null;
   /** The scoreboard has been unreachable long enough to say so (the page applies the grace period). */
   reconnecting: boolean;
-  settings: Pick<AppSettings, "pitsideLogoAssetId" | "pitsideLeftColor" | "pitsideRightColor" | "pitsideCredit" | "pitsideClockDuringAnimations">;
+  settings: Pick<AppSettings, "pitsideLogoAssetId" | "pitsideLeftColor" | "pitsideRightColor" | "pitsideCredit" | "pitsideCreditLogoAssetIds" | "pitsideClockDuringAnimations">;
   /** The full-screen moment playing now, if any (from usePitsideMoments). */
   moment?: PitsideMoment | null;
   /** The on-air theme's event card words (eventWordsFromTheme); the pit TV's own words without a theme. */
   eventWords?: PitsideEventWords;
+  /** Animation quality; the page passes the setting or the screen's ?fx= override. */
+  effects?: PitsideEffects;
   /** The on-air theme's event logo, used unless the Pit TV setting overrides it. */
   themeEventLogoAssetId: string | null;
   assets: StoredAsset[];
@@ -25,7 +27,7 @@ export type PitsideScreenProps = {
 type Side = { name: string; score: number; logoUrl: string | null };
 
 /** The pit TV screen at 1920×1080: pure rendering from live state and settings. See docs/pitside-view-technical-plan.md. */
-export function PitsideScreen({ live, reconnecting, settings, themeEventLogoAssetId, assets, teams, moment = null, eventWords }: PitsideScreenProps) {
+export function PitsideScreen({ live, reconnecting, settings, themeEventLogoAssetId, assets, teams, moment = null, eventWords, effects = "best" }: PitsideScreenProps) {
   const assetUrl = (id: string | null | undefined) => (id ? assets.find((asset) => asset.id === id)?.url ?? null : null);
   const teamLogo = (team: TeamRecord | null | undefined) => assetUrl(team?.logoAssetId ?? team?.alternateLogoAssetId);
   const eventLogoUrl = assetUrl(settings.pitsideLogoAssetId ?? themeEventLogoAssetId);
@@ -134,7 +136,7 @@ export function PitsideScreen({ live, reconnecting, settings, themeEventLogoAsse
                 <TeamLogo className="pitside-f2-logo" side={second[1]} />
               </div>
             ) : null}
-            <Credit className="pitside-credit" text={settings.pitsideCredit} />
+            <Credit className="pitside-credit" text={settings.pitsideCredit} logos={settings.pitsideCreditLogoAssetIds.map(assetUrl)} />
           </div>
 
           <div className={`pitside-clock${inBreak ? " is-break" : ""}${gameStarting ? " is-go" : ""}${urgent ? " is-urgent" : ""}`}>
@@ -168,12 +170,12 @@ export function PitsideScreen({ live, reconnecting, settings, themeEventLogoAsse
               SCOREBOARD RECONNECTING
             </div>
           ) : null}
-          <Credit className="pitside-credit is-large" text={settings.pitsideCredit} />
+          <Credit className="pitside-credit is-large" text={settings.pitsideCredit} logos={settings.pitsideCreditLogoAssetIds.map(assetUrl)} />
         </div>
       )}
 
       {playing ? (
-        <PitsideMomentLayer key={playing.id} moment={playing} leftColor={settings.pitsideLeftColor} rightColor={settings.pitsideRightColor} logoUrl={assetUrl} words={eventWords} />
+        <PitsideMomentLayer key={playing.id} moment={playing} leftColor={settings.pitsideLeftColor} rightColor={settings.pitsideRightColor} logoUrl={assetUrl} words={eventWords} effects={effects} />
       ) : null}
     </div>
   );
@@ -211,13 +213,29 @@ export function splitCredit(text: string): { lead: string; names: string } {
   return match ? { lead: match[1].trim(), names: match[2] } : { lead: "", names: text.trim() };
 }
 
-function Credit({ className, text }: { className: string; text: string }) {
+/** The sponsor names, split on "·": each can have its own logo (Settings → Pit TV). */
+export function creditNames(text: string): string[] {
+  return splitCredit(text)
+    .names.split("·")
+    .map((name) => name.trim())
+    .filter(Boolean);
+}
+
+function Credit({ className, text, logos }: { className: string; text: string; logos: Array<string | null> }) {
   if (!text.trim()) return null;
-  const { lead, names } = splitCredit(text);
+  const { lead } = splitCredit(text);
   return (
     <div className={className}>
       {lead ? <span>{lead}</span> : null}
-      <b>{names}</b>
+      {creditNames(text).map((name, index) => (
+        <Fragment key={index}>
+          {index > 0 ? <b>·</b> : null}
+          <span className="pitside-credit-name">
+            {logos[index] ? <img src={logos[index]!} alt="" /> : null}
+            <b>{name}</b>
+          </span>
+        </Fragment>
+      ))}
     </div>
   );
 }

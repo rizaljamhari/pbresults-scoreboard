@@ -7,6 +7,7 @@ import { showToast } from "../toast";
 import { DEFAULT_APP_NAME } from "../../shared/theme";
 import { Button, Chip, Grow, Segmented, SettingRow, Switch, Toolbar } from "../components/admin/kit";
 import { AssetLibraryPicker } from "../components/AssetLibraryPicker";
+import { creditNames } from "../components/pitside/PitsideScreen";
 import { SectionToc, useSectionNav } from "../components/SectionNav";
 import { UnsavedChangesGuard } from "../components/UnsavedChangesGuard";
 import {
@@ -141,11 +142,21 @@ export function SettingsPage() {
     showToast({ kind: "info", message: "Changes discarded.", durationMs: 1800 });
   }
 
-  async function handleUploadLogo(file: File, field: "brandLogoAssetId" | "pitsideLogoAssetId") {
+  /** One logo per sponsor name, in the order the names appear. */
+  function setSponsorLogo(index: number, assetId: string | null) {
+    if (!draft) return;
+    const logos = [...draft.pitsideCreditLogoAssetIds];
+    while (logos.length <= index) logos.push(null);
+    logos[index] = assetId;
+    patch({ pitsideCreditLogoAssetIds: logos.slice(0, 6) });
+  }
+
+  async function handleUploadLogo(file: File, field: "brandLogoAssetId" | "pitsideLogoAssetId" | { sponsor: number }) {
     try {
       const result = await api.uploadAsset(file);
       assets.setData([result.asset, ...(assets.data ?? []).filter((asset) => asset.id !== result.asset.id)]);
-      patch({ [field]: result.asset.id });
+      if (typeof field === "string") patch({ [field]: result.asset.id });
+      else setSponsorLogo(field.sponsor, result.asset.id);
     } catch (error) {
       showToast({ kind: "error", message: error instanceof Error ? error.message : "Failed to upload the logo." });
     }
@@ -503,7 +514,7 @@ export function SettingsPage() {
                   </SettingRow>
                   <SettingRow
                     title="Sponsor line"
-                    hint="A quiet line along the bottom, e.g. “Powered by Goro And Friends · malaysiapb.com”. Text after “by” shows brighter. Leave empty to hide it."
+                    hint="A quiet line along the bottom, e.g. “Powered by Goro And Friends · malaysiapb.com”. Text after “by” shows brighter. Separate names with “·” to give each its own logo below. Leave empty to hide it."
                     htmlFor="set-pitside-credit"
                   >
                     <input
@@ -514,6 +525,18 @@ export function SettingsPage() {
                       onChange={(event) => patch({ pitsideCredit: event.target.value })}
                     />
                   </SettingRow>
+                  {creditNames(draft.pitsideCredit).map((name, index) => (
+                    <SettingRow key={index} title={`Logo for ${name}`} hint="Shown before the name in the sponsor line. Optional.">
+                      <AssetLibraryPicker
+                        label={`Logo for ${name}`}
+                        value={draft.pitsideCreditLogoAssetIds[index] ?? null}
+                        assets={assets.data ?? []}
+                        onChange={(assetId) => setSponsorLogo(index, assetId)}
+                        onUpload={(file) => void handleUploadLogo(file, { sponsor: index })}
+                        align="end"
+                      />
+                    </SettingRow>
+                  ))}
                   <SettingRow
                     title="Always show time during animation"
                     hint="Off: the clock hides while a towel, base, winner or timeout plays (a few seconds). On: it moves to a small plate at the bottom instead."
