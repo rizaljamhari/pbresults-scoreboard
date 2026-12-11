@@ -220,6 +220,8 @@ The screen is a web page, so anything that runs a modern browser full screen can
 
 **No native TV app (APK) for now.** An APK only installs on Android and Google TV sets, not Samsung or LG, so it would cover the fewest venue TVs. It would also need signing, sideloading and manual updates on every TV, and would mostly duplicate what a kiosk browser already does. Revisit only if the crew ends up owning several Android TVs and doesn't want sticks, kiosk browsers prove unreliable, or typing the server address at each event becomes a real problem (try a short fixed address or a QR code on Operations first).
 
+Update 2026-12-11: the address changes at every event, so an APK is now planned. See `pit-tv-app-technical-plan.md`.
+
 ## 4. Phases
 
 1. **Static screen.** Route, page, layout, idle state, settings fields and the Settings section, pitside in the screen registry, and the scope check. Verify with rehearsal on a second machine on the LAN.

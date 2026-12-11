@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Pit TV App</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;500;700&family=Bebas+Neue&display=swap" rel="stylesheet" />
+<style>
+  /* Goro and Friends palette: navy, gold, sky blue, pale blue. */
+  :root { --g-navy: #06193c; --g-gold: #cfb68a; --g-sky: #6eafe1; --g-pale: #d4eaf3;
+    --ink: #eef1f6; --dim: #8b9ab3; --faint: #74839d; --ground: #020916; --accent: #b89e70; --on-accent: #050f22; --green: #8fd3a1; --red: #ff5a4e; --card: #08142b; --line: #14254a; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; }
+  body { background: #000; color: var(--ink); font: 13px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+
+  /* ---------- Mockup controls (not part of the app) ---------- */
+  .mk { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; padding: 10px 16px; background: #15171c; border-bottom: 1px solid #2a2d35; }
+  .mk .g { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .mk .g > b { color: #9aa0ab; font-weight: 600; margin-right: 2px; }
+  .mk button { border: 1px solid #343843; background: #1e2128; color: #e7e9ee; padding: 5px 10px; border-radius: 6px; cursor: pointer; font: 600 12px system-ui, sans-serif; }
+  .mk button:hover { background: #272b34; }
+  .mk button[aria-pressed="true"] { background: #2b3f66; border-color: #4f73b8; }
+  .mk p { margin: 0; flex-basis: 100%; color: #7d838e; }
+
+  /* ---------- Stage: a 1920×1080 TV picture, scaled to fit ---------- */
+  .wrap { margin: 16px auto; position: relative; overflow: hidden; box-shadow: 0 0 0 1px #222; background: #000; }
+  .stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; transform-origin: 0 0;
+    background: var(--ground); font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-weight: 500; }
+  .screen { position: absolute; inset: 0; display: none; }
+  .screen.on { display: block; }
+
+  /* Shell chrome, shared by every app screen. Kept 5% in from the edges for TVs that crop. */
+  .brand { position: absolute; left: 96px; top: 64px; display: flex; align-items: center; gap: 18px; font: 44px/1 "Bebas Neue", sans-serif; letter-spacing: .08em; color: var(--dim); }
+  .brand i { width: 18px; height: 18px; border-radius: 4px; background: var(--accent); }
+  .me { position: absolute; right: 96px; top: 64px; text-align: right; font-size: 34px; color: var(--dim); line-height: 1.2; }
+  .me b { display: block; color: var(--ink); font-weight: 700; font-size: 40px; }
+  .hint { position: absolute; left: 0; right: 0; bottom: 128px; display: flex; justify-content: center; gap: 56px; font-size: 32px; color: var(--dim); }
+  .hint kbd { display: inline-grid; place-items: center; min-width: 52px; height: 52px; padding: 0 14px; margin-right: 14px; border-radius: 26px; border: 3px solid var(--faint); color: var(--ink); font: 700 26px "Barlow Condensed", sans-serif; }
+
+  .centre { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; text-align: center; }
+  h1 { margin: 0; font: 120px/1 "Bebas Neue", sans-serif; letter-spacing: .04em; }
+  .sub { margin-top: 22px; font-size: 44px; color: var(--dim); }
+  .sub b { color: var(--ink); font-weight: 700; }
+
+  /* Searching: radar rings */
+  .radar { position: relative; width: 300px; height: 300px; margin-bottom: 64px; }
+  .radar::before { content: ""; position: absolute; inset: 120px; border-radius: 50%; background: var(--accent); }
+  .radar i { position: absolute; inset: 0; border-radius: 50%; border: 6px solid var(--accent); opacity: 0; animation: ping 2.4s cubic-bezier(.2,.6,.3,1) infinite; }
+  .radar i:nth-child(2) { animation-delay: .8s; } .radar i:nth-child(3) { animation-delay: 1.6s; }
+  @keyframes ping { 0% { transform: scale(.3); opacity: .9; } 100% { transform: scale(1); opacity: 0; } }
+  .bar { width: 760px; height: 14px; border-radius: 7px; background: var(--line); margin-top: 48px; overflow: hidden; }
+  .bar b { display: block; height: 100%; width: 46%; background: var(--accent); border-radius: 7px; animation: fill 3s linear infinite; }
+  @keyframes fill { from { width: 0; } to { width: 100%; } }
+  .count { margin-top: 18px; font-size: 32px; color: var(--dim); font-variant-numeric: tabular-nums; }
+
+  /* Found */
+  .tick { width: 220px; height: 220px; border-radius: 50%; background: var(--green); display: grid; place-items: center; margin-bottom: 56px; animation: pop .5s cubic-bezier(.16,1,.3,1); }
+  .tick svg { width: 120px; height: 120px; }
+  @keyframes pop { from { transform: scale(.4); opacity: 0; } }
+
+  /* Focusable things: one focus ring for the whole app, readable from across the pit. */
+  .f { outline: none; transition: transform .15s, box-shadow .15s, background .15s; }
+  .f.focus { box-shadow: 0 0 0 8px var(--accent); transform: scale(1.04); }
+
+  .btns { display: flex; gap: 32px; margin-top: 64px; }
+  .btn { min-width: 360px; padding: 26px 48px; border-radius: 18px; background: var(--card); border: 3px solid var(--line); font: 700 44px/1 "Barlow Condensed", sans-serif; color: var(--ink); text-align: center; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+
+  /* Picker */
+  .cards { display: flex; gap: 48px; margin-top: 72px; }
+  .card { width: 640px; padding: 44px 48px; border-radius: 24px; background: var(--card); border: 3px solid var(--line); text-align: left; }
+  .card .host { font: 72px/1 "Bebas Neue", sans-serif; letter-spacing: .03em; }
+  .card .ip { margin-top: 10px; font-size: 36px; color: var(--dim); }
+  .card .match { margin-top: 36px; padding-top: 28px; border-top: 2px solid var(--line); font-size: 40px; font-weight: 700; display: flex; justify-content: space-between; }
+  .card .match span { color: var(--dim); font-weight: 500; }
+  .card .seen { margin-top: 14px; font-size: 30px; color: var(--green); }
+  .card .seen.old { color: var(--dim); }
+
+  /* Not found */
+  .warn { width: 200px; height: 200px; border-radius: 50%; border: 10px solid var(--accent); display: grid; place-items: center; font: 150px/1 "Bebas Neue", sans-serif; color: var(--accent); margin-bottom: 48px; }
+  .checks { margin-top: 48px; display: grid; gap: 18px; text-align: left; font-size: 40px; }
+  .checks div { display: flex; gap: 22px; align-items: baseline; }
+  .checks em { font-style: normal; color: var(--accent); font-weight: 700; width: 36px; }
+  .retry { margin-top: 28px; font-size: 32px; color: var(--dim); }
+
+  /* Type address: only the last part changes between events, so it's the one in focus. */
+  .addr { display: flex; align-items: center; gap: 6px; margin-top: 72px; font: 180px/1 "Bebas Neue", sans-serif; font-variant-numeric: tabular-nums; }
+  .addr .fixed { color: var(--dim); }
+  .oct { min-width: 260px; padding: 20px 24px 6px; border-radius: 20px; background: var(--card); border: 3px solid var(--line); text-align: center; position: relative; }
+  .oct.focus::before, .oct.focus::after { position: absolute; left: 50%; transform: translateX(-50%); font: 50px/1 system-ui, sans-serif; color: var(--accent); }
+  .oct.focus::before { content: "▲"; top: -70px; } .oct.focus::after { content: "▼"; bottom: -70px; }
+  .port { color: var(--faint); }
+
+  /* Pit screen: the real /pitside page in the WebView */
+  .pit { position: absolute; inset: 0; background: url("../images/readme/pit-game.jpg") center / cover, #0b0e13; }
+
+  /* OK menu: a panel on the right, over the live pit screen */
+  .menu { position: absolute; right: 0; top: 0; bottom: 0; width: 720px; padding: 72px 72px 64px; background: var(--ground); border-left: 2px solid var(--line); display: flex; flex-direction: column; animation: slide .3s cubic-bezier(.16,1,.3,1); }
+  @keyframes slide { from { transform: translateX(100%); } }
+  .menu .now { font-size: 32px; color: var(--dim); line-height: 1.3; }
+  .menu .now b { display: block; color: var(--ink); font: 64px/1.05 "Bebas Neue", sans-serif; letter-spacing: .03em; margin-top: 8px; }
+  .menu .now .ok { color: var(--green); }
+  .items { margin-top: 48px; display: grid; gap: 14px; }
+  .item { display: flex; justify-content: space-between; align-items: center; padding: 24px 32px; border-radius: 16px; font-size: 42px; font-weight: 700; }
+  .item span { color: var(--dim); font-weight: 500; font-size: 36px; }
+  .item.focus { background: var(--accent); color: var(--on-accent); box-shadow: none; transform: none; }
+  .item.focus span { color: #3a3220; }
+  .menu .foot { margin-top: auto; font-size: 28px; color: var(--faint); }
+
+  /* Diagnostics: phase 1 tool for comparing the Hisense and the Onn */
+  .diag { position: absolute; left: 96px; top: 72px; padding: 28px 36px; border-radius: 18px; background: rgba(0,0,0,.82); border: 2px solid var(--line); font: 500 30px/1.5 ui-monospace, "SF Mono", Menlo, monospace; color: #d7dae0; z-index: 5; }
+  .diag b { color: var(--green); font-weight: 600; } .diag .bad { color: var(--red); }
+
+  /* Identify: the operator presses Identify on Operations, each TV shows its name */
+  .ident { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(2,9,22,.78); }
+  .ident div { padding: 60px 120px; border-radius: 40px; background: var(--accent); color: var(--on-accent); text-align: center; font: 220px/1 "Bebas Neue", sans-serif; letter-spacing: .04em; animation: pop .5s cubic-bezier(.16,1,.3,1); }
+  .ident small { display: block; font: 700 48px/1.2 "Barlow Condensed", sans-serif; letter-spacing: 0; margin-top: 18px; }
+
+  /* Credit: the same line as the pit screen's footer, on every app screen. */
+  .credit { position: absolute; left: 0; right: 0; top: 1004px; height: 52px; display: flex; align-items: center; justify-content: center; gap: 18px;
+    font-size: 34px; font-weight: 400; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
+  .credit b { font-weight: 700; color: #e6e8ec; }
+
+  /* Launch splash: shown while the app tries last time's laptop, so it adds no wait. */
+  .splash { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 40px; }
+  .mark { display: flex; align-items: center; gap: 40px; font: 220px/1 "Bebas Neue", sans-serif; letter-spacing: .06em; animation: pop .7s cubic-bezier(.16,1,.3,1); }
+  .mark i { width: 96px; height: 96px; border-radius: 20px; background: var(--accent); }
+  .splash .by { font-size: 48px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); animation: rise .7s .25s cubic-bezier(.16,1,.3,1) backwards; }
+  .splash .by b { color: var(--ink); font-weight: 700; }
+  .splash .url { font: 700 64px/1 "Barlow Condensed", sans-serif; letter-spacing: .1em; color: var(--accent); animation: rise .7s .4s cubic-bezier(.16,1,.3,1) backwards; }
+  @keyframes rise { from { transform: translateY(30px); opacity: 0; } }
+
+  /* TV home row: the 320×180 banner Android TV shows for the app (drawn 2× here). */
+  .home { position: absolute; inset: 0; background: linear-gradient(180deg, #1b2230, #0b0e14 60%); padding: 72px 140px; }
+  .home h2 { margin: 0 0 36px; font: 500 44px/1.2 system-ui, sans-serif; color: #c9ccd3; }
+  .row { display: flex; gap: 40px; }
+  .tile { width: 640px; height: 360px; border-radius: 24px; background: #2a2f3a; flex: none; }
+  .home .label { margin-top: 48px; font: 500 40px/1.3 system-ui, sans-serif; color: #fff; }
+
+  /* Maker logos */
+  .credit .badge { width: 52px; height: 52px; }
+  .credit i { width: 2px; height: 34px; background: var(--faint); margin: 0 10px; }
+  .credit .wordmark { height: 34px; }
+  .makers { display: flex; align-items: center; gap: 72px; margin-top: 40px; animation: rise .7s .25s cubic-bezier(.16,1,.3,1) backwards; }
+  .makers figure { margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; height: 300px; }
+  .makers .badge { width: 220px; height: 220px; }
+  .makers .wordmark { height: 92px; margin: 64px 0; }
+  .makers figcaption { font-size: 40px; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); }
+  .makers figcaption b { color: var(--ink); font-weight: 700; }
+  .makers .sep { width: 3px; height: 240px; background: var(--line); }
+  .foot-logos { display: flex; align-items: center; gap: 24px; margin-bottom: 18px; }
+  .foot-logos img { width: 72px; height: 72px; } .foot-logos img.w { width: auto; height: 36px; }
+
+  /* App icons in the Goro and Friends palette: navy ground, gold ring, sky blue, white. */
+  .tile.app { position: relative; overflow: hidden; display: flex; align-items: center; gap: 44px; padding: 0 56px;
+    background: var(--g-navy);
+    box-shadow: 0 0 0 8px #fff; transform: scale(1.06); transform-origin: left center; }
+  .tile.app::before { content: ""; position: absolute; inset: 16px; border-radius: 14px; border: 3px solid var(--g-gold); pointer-events: none; }
+  .tile.app .b { width: 236px; height: 236px; flex: none; margin-left: -4px; }
+  .tile.app .t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 18px; }
+  .tile.app .name { white-space: nowrap; font: 118px/.86 "Bebas Neue", sans-serif; letter-spacing: .04em; color: #fff; }
+  .tile.app .rule { width: 100%; height: 6px; border-radius: 3px; background: var(--g-gold); }
+  .tile.app .wm { height: 40px; align-self: flex-start; }
+  .h2b { margin-top: 56px !important; }
+  .icons { display: flex; align-items: flex-end; gap: 56px; }
+  .sq { position: relative; width: 256px; height: 256px; border-radius: 56px; background: var(--g-navy); display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font: 80px/.84 "Bebas Neue", sans-serif; letter-spacing: .04em; color: #fff; padding-top: 6px; }
+  .sq::before { content: ""; position: absolute; inset: 20px; border-radius: 50%; border: 6px solid var(--g-gold); }
+  .sq::after { content: ""; position: absolute; inset: 34px; border-radius: 50%; border: 2px solid var(--g-pale); opacity: .5; }
+  .sq .tv { color: var(--g-sky); }
+  .sq.small { width: 128px; height: 128px; border-radius: 28px; font-size: 40px; padding-top: 3px; }
+  .sq.small::before { inset: 10px; border-width: 3px; } .sq.small::after { inset: 17px; border-width: 1px; }
+  .sq.round { border-radius: 50%; }
+</style>
+</head>
+<body>
+<div class="mk">
+  <div class="g" id="screens"><b>Screen</b></div>
+  <div class="g"><b>Extras</b><button data-x="diag">Diagnostics</button><button data-x="ident">Identify</button></div>
+  <p>Use the arrow keys and Enter as the TV remote's D-pad and OK. On the pit screen, Enter opens the menu and Escape closes it.</p>
+</div>
+<div class="wrap" id="wrap"><div class="stage" id="stage">
+
+  <!-- 0 Home row and launch -->
+  <section class="screen" data-s="Home row">
+    <div class="home">
+      <h2>Your apps</h2>
+      <div class="row"><div class="tile app f" data-go="Launch">
+        <img class="b" src="pit-tv-app/goro-badge.png" alt="">
+        <div class="t"><div class="name">PIT TV</div><i class="rule"></i><img class="wm" src="pit-tv-app/malaysiapb-wordmark-light.svg" alt="MalaysiaPB"></div>
+      </div><div class="tile"></div><div class="tile"></div></div>
+      <div class="label">Pit TV</div>
+      <h2 class="h2b">App icon · Settings and the app list</h2>
+      <div class="icons">
+        <div class="sq"><span>PIT</span><span class="tv">TV</span></div>
+        <div class="sq small"><span>PIT</span><span class="tv">TV</span></div>
+        <div class="sq round"><span>PIT</span><span class="tv">TV</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="screen" data-s="Launch">
+    <div class="splash">
+      <div class="mark"><i></i>PIT TV</div>
+      <div class="makers">
+        <figure><img class="badge" src="pit-tv-app/goro-badge.png" alt="Goro and Friends"><figcaption>Built by <b>Goro and Friends</b></figcaption></figure>
+        <i class="sep"></i>
+        <figure><img class="wordmark" src="pit-tv-app/malaysiapb-wordmark-light.svg" alt="MalaysiaPB"><figcaption><b>malaysiapb.com</b></figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- 1 Searching -->
+  <section class="screen" data-s="Searching">
+    <div class="brand"><i></i>PIT TV</div>
+    <div class="me"><b>Home pit</b>This TV · 192.168.100.41</div>
+    <div class="centre">
+      <div class="radar"><i></i><i></i><i></i></div>
+      <h1>Looking for the scoreboard</h1>
+      <div class="sub">Trying <b>MEDIA-LAPTOP</b> from last time, then the whole network</div>
+      <div class="bar"><b></b></div>
+      <div class="count">192.168.100.1 – 254 · checked 118 of 254</div>
+    </div>
+    <div class="hint"><span><kbd>OK</kbd>Menu</span></div>
+  
+    <div class="credit"><img class="badge" src="pit-tv-app/goro-badge.png" alt=""><span>Powered by</span><b>Goro and Friends</b><i></i><img class="wordmark" src="pit-tv-app/malaysiapb-wordmark-light.svg" alt="MalaysiaPB"></div>
+  </section>
+
+  <!-- 2 Found -->
+  <section class="screen" data-s="Found">
+    <div class="brand"><i></i>PIT TV</div>
+    <div class="me"><b>Home pit</b>This TV · 192.168.100.41</div>
+    <div class="centre">
+      <div class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="#06080c" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+      <h1>MEDIA-LAPTOP</h1>
+      <div class="sub">192.168.100.23 · version 2.5.0 · opening the pit screen</div>
+    </div>
+  
+    <div class="credit"><img class="badge" src="pit-tv-app/goro-badge.png" alt=""><span>Powered by</span><b>Goro and Friends</b><i></i><img class="wordmark" src="pit-tv-app/malaysiapb-wordmark-light.svg" alt="MalaysiaPB"></div>
+  </section>
+
+  <!-- 3 Picker -->
+  <section class="screen" data-s="Picker">
+    <div class="brand"><i></i>PIT TV</div>
+    <div class="me"><b>Home pit</b>This TV · 192.168.100.41</div>
+    <div class="centre" style="top: 46%">
+      <h1>Two scoreboards on this network</h1>
+      <div class="sub">Pick the one running this deck</div>
+      <div class="cards">
+        <div class="card f" data-go="Pit screen">
+          <div class="host">MEDIA-LAPTOP</div>
+          <div class="ip">192.168.100.23 · v2.5.0</div>
+          <div class="match">FIVESTAR <span>vs</span> CAMPCARN</div>
+          <div class="seen">● Live feed: Deck 1</div>
+        </div>
+        <div class="card f" data-go="Pit screen">
+          <div class="host">STREAM-PC-2</div>
+          <div class="ip">192.168.100.57 · v2.4.0</div>
+          <div class="match">PARISCAM <span>vs</span> RAGEDOGS</div>
+          <div class="seen old">● Rehearsal</div>
+        </div>
+      </div>
+    </div>
+    <div class="hint"><span><kbd>◀ ▶</kbd>Choose</span><span><kbd>OK</kbd>Connect</span></div>
+  
+    <div class="credit"><img class="badge" src="pit-tv-app/goro-badge.png" alt=""><span>Powered by</span><b>Goro and Friends</b><i></i><img class="wordmark" src="pit-tv-app/malaysiapb-wordmark-light.svg" alt="MalaysiaPB"></div>
+  </section>
+
+  <!-- 4 Nothing found -->
+  <section class="screen" data-s="Nothing found">
+    <div class="brand"><i></i>PIT TV</div>
+    <div class="me"><b>Home pit</b>This TV · 192.168.100.41</div>
+    <div class="centre">
+      <div class="warn">!</div>
+      <h1>No scoreboard found</h1>
+      <div class="checks">
+        <div><em>1</em>The scoreboard app is running on the laptop</div>
+        <div><em>2</em>This TV and the laptop are on the same Wi-Fi</div>
+        <div><em>3</em>Venue Wi-Fi may block devices from seeing each other. Use the crew router or a phone hotspot</div>
+      </div>
+      <div class="btns">
+        <div class="btn primary f" data-go="Searching">Search again</div>
+        <div class="btn f" data-go="Type address">Type address</div>
+      </div>
+      <div class="retry">Searching again by itself in 4 s</div>
+    </div>
+  
+    <div class="credit"><img class="badge" src="pit-tv-app/goro-badge.png" alt=""><span>Powered by</span><b>Goro and Friends</b><i></i><img class="wordmark" src="pit-tv-app/malaysiapb-wordmark-light.svg" alt="MalaysiaPB"></div>
+  </section>
+
+  <!-- 5 Type address -->
+  <section class="screen" data-s="Type address">
+    <div class="brand"><i></i>PIT TV</div>
+    <div class="me"><b>Home pit</b>This TV · 192.168.100.41</div>
+    <div class="centre">
+      <h1>Type the laptop's address</h1>
+      <div class="sub">It's on Operations, under "Pit TV". Usually only the last number changes</div>
+      <div class="addr">
+        <span class="fixed">192.168.100.</span><span class="oct f" id="oct">23</span><span class="port">:3000</span>
+      </div>
+      <div class="btns"><div class="btn primary f" data-go="Found">Connect</div></div>
+    </div>
+    <div class="hint"><span><kbd>▲ ▼</kbd>or number keys · Change</span><span><kbd>◀</kbd>Earlier parts</span><span><kbd>OK</kbd>Connect</span></div>
+  
+    <div class="credit"><img class="badge" src="pit-tv-app/goro-badge.png" alt=""><span>Powered by</span><b>Goro and Friends</b><i></i><img class="wordmark" src="pit-tv-app/malaysiapb-wordmark-light.svg" alt="MalaysiaPB"></div>
+  </section>
+
+  <!-- 6 Pit screen + menu -->
+  <section class="screen" data-s="Pit screen">
+    <div class="pit" id="pit"></div>
+    <div class="menu" id="menu" hidden>
+      <div class="now">Connected to<b>MEDIA-LAPTOP</b><span class="ok">●</span> 192.168.100.23 · v2.5.0</div>
+      <div class="items">
+        <div class="item f" data-act="close">Back to the pit screen</div>
+        <div class="item f" data-go="Searching">Search again</div>
+        <div class="item f" data-go="Picker">Choose a scoreboard</div>
+        <div class="item f" data-go="Type address">Type address</div>
+        <div class="item f" data-act="name">TV name <span>Home pit</span></div>
+        <div class="item f" data-act="diag">Diagnostics <span>Off</span></div>
+      </div>
+      <div class="foot">Pit TV 1.0.0 · Built by Goro and Friends · malaysiapb.com<br>WebView 131.0.6778 · Hold BACK to exit</div>
+    </div>
+    <div class="diag" id="diag" hidden>
+      Hisense A6 · Google TV 12<br>
+      WebView <b>131.0.6778</b><br>
+      Frame rate <b>58 fps</b> · drops 0.4%<br>
+      Wi-Fi 5 GHz · <b>−54 dBm</b><br>
+      Server ping <b>9 ms</b> · feed 0.4 s ago
+    </div>
+    <div class="ident" id="ident" hidden><div>HOME PIT<small>192.168.100.41 · Hisense A6</small></div></div>
+  </section>
+
+  <!-- 7 Lost -->
+  <section class="screen" data-s="Lost">
+    <div class="brand"><i></i>PIT TV</div>
+    <div class="me"><b>Home pit</b>This TV · 192.168.100.41</div>
+    <div class="centre">
+      <div class="radar"><i></i><i></i><i></i></div>
+      <h1>Lost the scoreboard</h1>
+      <div class="sub"><b>MEDIA-LAPTOP</b> stopped answering 30 s ago. Looking for it again</div>
+      <div class="count">If its address changed, this TV will find the new one</div>
+    </div>
+  
+    <div class="credit"><img class="badge" src="pit-tv-app/goro-badge.png" alt=""><span>Powered by</span><b>Goro and Friends</b><i></i><img class="wordmark" src="pit-tv-app/malaysiapb-wordmark-light.svg" alt="MalaysiaPB"></div>
+  </section>
+
+</div></div>
+
+<script>
+  const stage = document.getElementById("stage"), wrap = document.getElementById("wrap");
+  const screens = [...document.querySelectorAll(".screen")];
+  const nav = document.getElementById("screens");
+  let current, focusIdx = 0, octet = 23;
+
+  function fit() {
+    const w = Math.min(window.innerWidth - 32, 1920), s = w / 1920;
+    wrap.style.width = w + "px"; wrap.style.height = 1080 * s + "px"; stage.style.transform = `scale(${s})`;
+  }
+  window.addEventListener("resize", fit); fit();
+
+  function focusables() {
+    const menu = document.getElementById("menu");
+    if (current.dataset.s === "Pit screen") return menu.hidden ? [] : [...menu.querySelectorAll(".f")];
+    return [...current.querySelectorAll(".f")];
+  }
+  function paint() {
+    document.querySelectorAll(".f").forEach(el => el.classList.remove("focus"));
+    const list = focusables(); if (list.length) list[Math.min(focusIdx, list.length - 1)].classList.add("focus");
+  }
+  function show(name) {
+    current = screens.find(s => s.dataset.s === name);
+    screens.forEach(s => s.classList.toggle("on", s === current));
+    nav.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.textContent === name));
+    document.getElementById("menu").hidden = true;
+    focusIdx = 0; paint();
+    clearTimeout(show.t);
+    if (name === "Launch") show.t = setTimeout(() => show("Searching"), 2200);
+    if (name === "Found") show.t = setTimeout(() => show("Pit screen"), 1600);
+  }
+  screens.forEach(s => {
+    const b = document.createElement("button"); b.textContent = s.dataset.s; b.onclick = () => show(s.dataset.s); nav.appendChild(b);
+  });
+  document.querySelectorAll("[data-x]").forEach(b => b.onclick = () => {
+    show("Pit screen"); const el = document.getElementById(b.dataset.x); el.hidden = !el.hidden;
+    b.setAttribute("aria-pressed", !el.hidden);
+  });
+
+  function activate(el) {
+    if (el.dataset.go) return show(el.dataset.go);
+    if (el.dataset.act === "close") { document.getElementById("menu").hidden = true; paint(); }
+    if (el.dataset.act === "diag") { const d = document.getElementById("diag"); d.hidden = !d.hidden; el.querySelector("span").textContent = d.hidden ? "Off" : "On"; }
+  }
+  document.addEventListener("keydown", e => {
+    const menu = document.getElementById("menu");
+    if (current.dataset.s === "Pit screen") {
+      if (e.key === "Enter" && menu.hidden) { menu.hidden = false; focusIdx = 0; paint(); e.preventDefault(); return; }
+      if (e.key === "Escape") { menu.hidden = true; paint(); return; }
+    }
+    const list = focusables(); if (!list.length) return;
+    const el = list[Math.min(focusIdx, list.length - 1)];
+    if (el.id === "oct" && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      octet = ((octet - 1 + (e.key === "ArrowUp" ? 1 : -1) + 254) % 254) + 1;
+      el.textContent = octet; e.preventDefault(); return;
+    }
+    if (el.id === "oct" && /^\d$/.test(e.key)) { const n = Number(String(el.textContent).slice(-2) + e.key); octet = n > 254 ? Number(e.key) : n; el.textContent = octet; return; }
+    if (["ArrowRight", "ArrowDown"].includes(e.key)) { focusIdx = (focusIdx + 1) % list.length; paint(); e.preventDefault(); }
+    if (["ArrowLeft", "ArrowUp"].includes(e.key)) { focusIdx = (focusIdx - 1 + list.length) % list.length; paint(); e.preventDefault(); }
+    if (e.key === "Enter") activate(el);
+  });
+
+  show("Home row");
+</script>
+</body>
+</html>
