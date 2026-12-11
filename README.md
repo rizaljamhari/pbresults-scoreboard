@@ -216,6 +216,10 @@ See also:
 - [docs/project-context.md](./docs/project-context.md)
 - [docs/api-reference.md](./docs/api-reference.md)
 
+## Pit TV app (Android TV)
+
+Pit TVs can run the Android TV app instead of a browser. It finds the scoreboard laptop on the network by itself, so nobody types an IP address. Each release has it attached as `pbresults-pit-tv.apk`; install steps are in [android/README.md](./android/README.md).
+
 ## Creating a release
 
 Maintainers can start a complete Windows release from a clean, synchronized `main` branch:
@@ -224,7 +228,7 @@ Maintainers can start a complete Windows release from a clean, synchronized `mai
 pnpm release 1.7.0
 ```
 
-The command validates the version and repository, runs the local checks, creates the annotated `v1.7.0` tag, and pushes only that tag. The tag triggers GitHub Actions, which builds the Windows portable package, validates its manifest and SHA-256, creates the matching GitHub Release, attaches both the versioned ZIP and update manifest, and publishes it.
+The command validates the version and repository, runs the local checks, creates the annotated `v1.7.0` tag, and pushes only that tag. The tag triggers GitHub Actions, which builds the Windows portable package, validates its manifest and SHA-256, creates the matching GitHub Release, attaches both the versioned ZIP and update manifest, and publishes it. A separate job then attaches the signed Pit TV app (`pbresults-pit-tv.apk`); if it fails, the Windows release is unaffected.
 
 The first release containing the managed updater must still be installed using the earlier manual `app/` replacement process. Starting it once bootstraps the stable root launcher; later updater-protocol-1 releases can then be installed from Maintenance. Existing v1.9 installations additionally require the one-time root-script repair described above.
 

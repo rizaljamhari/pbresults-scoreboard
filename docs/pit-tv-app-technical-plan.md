@@ -1,6 +1,6 @@
 # Pit TV App (Android)
 
-Status: phases 1 and 2 built (test builds on the Hisense and Onn pending) · 2026-12-11
+Status: phases 1–3 built; phase 2 tested on the Onn, the Hisense pending; release signing needs its secrets · 2026-12-11
 
 A small Android TV app that finds the scoreboard laptop on the network by itself and shows the pit screen full screen. Nobody types an IP address at the venue.
 
@@ -80,7 +80,7 @@ Pure Kotlin with coroutines and `HttpURLConnection`, not the WebView, so it isn'
 ### 3.5 Build and release
 
 - Gradle wrapper inside `android/`. CI uses Java 17 and the Android SDK on an Ubuntu runner.
-- Add a job to the release workflow: on a `v*` tag, build `assembleRelease`, sign it with a keystore kept in GitHub secrets, and attach `pbresults-pit-tv-vX.Y.Z.apk` to the release.
+- Add a job to the release workflow: on a `v*` tag, build `assembleRelease`, sign it with a keystore kept in GitHub secrets, and attach `pbresults-pit-tv.apk` to the release. The name has no version, so `releases/latest/download/pbresults-pit-tv.apk` always fetches the newest; the version is inside the APK.
 - The APK's `versionName` follows the app version. `versionCode` comes from the tag (major·10000 + minor·100 + patch).
 - **The keystore must never change.** Android refuses an update signed with a different key, and every TV would need uninstalling first. Back it up outside GitHub.
 - Root `pnpm` scripts and the Windows build don't change.
