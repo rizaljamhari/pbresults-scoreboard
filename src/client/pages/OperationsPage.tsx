@@ -1421,7 +1421,10 @@ export function OperationsPage() {
       ? [{ label: "Manual scoring", detail: "scores come from this page" }, { label: "Theme on air", detail: publishedTheme?.name ?? "—" }]
       : [
           { label: "Feed reachable", detail: live.data?.fetchedAt ? formatAge(live.data.fetchedAt) : "—" },
-          { label: "Polling on", detail: `every ${settings.data.pollIntervalMs} ms` },
+          {
+            label: settings.data.liveTransport === "stream" ? "Stream on" : "Polling on",
+            detail: settings.data.liveTransport === "stream" ? "updates as they happen" : `every ${settings.data.pollIntervalMs} ms`
+          },
           { label: "Theme on air", detail: publishedTheme?.name ?? "—" },
           { label: "Both teams matched", detail: live.data?.displayLeftTeamMatch.inputName ? "left and right" : "waiting for names" }
         ]),
@@ -1464,7 +1467,11 @@ export function OperationsPage() {
               {live.data?.errorMessage ? <p className="pba-hint pba-feed-pop-error">{live.data.errorMessage}</p> : null}
               <p className="pba-hint">
                 {live.data?.fetchedAt ? `Last successful fetch ${formatAge(live.data.fetchedAt)}.` : "No successful fetch yet."}
-                {settings.data.pollEnabled ? ` Checking every ${settings.data.pollIntervalMs} ms.` : " Polling is stopped."}
+                {!settings.data.pollEnabled
+                  ? " Polling is stopped."
+                  : settings.data.liveTransport === "stream"
+                    ? " Listening to the tablet's live stream."
+                    : ` Checking every ${settings.data.pollIntervalMs} ms.`}
               </p>
               <div className="pba-feed-pop-actions">
                 <Button

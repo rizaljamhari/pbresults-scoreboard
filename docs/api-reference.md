@@ -45,6 +45,8 @@ type AppSettings = {
   publishedThemeId: string | null;
   pollEnabled: boolean;
   pollIntervalMs: number;
+  /** How the PBResults feed is read: "poll" asks `/live` every pollIntervalMs; "stream" listens on the tablet's `/stream` WebSocket. pollEnabled starts and stops either. */
+  liveTransport: "poll" | "stream";
   /** Where match data comes from. "manual" stops polling and puts the manual match on air. */
   liveSource: "pbresults" | "manual";
   /** Manual scoring: what Reset and Next match set the game clock to (1–5999 s, default 600). */
