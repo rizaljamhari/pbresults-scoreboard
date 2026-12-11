@@ -16,10 +16,13 @@ data class Scoreboard(
     val left: String = "",
     val right: String = "",
     val source: String = "",
-)
+    val port: Int = Discovery.DEFAULT_PORT,
+) {
+    val base get() = "http://$ip:$port"
+}
 
 object Discovery {
-    const val PORT = 3000
+    const val DEFAULT_PORT = 3000
     private const val APP = "pbresults-scoreboard"
 
     /**
@@ -33,11 +36,11 @@ object Discovery {
         return (1..254).map { "$prefix.$it" }.filter { it != tvIp }
     }
 
-    /** Reads /api/health; only this app's server counts, so a printer or router on port 3000 is ignored. */
-    fun parseHealth(ip: String, body: String): Scoreboard? = try {
+    /** Reads /api/health; only this app's server counts, so a printer or router on the same port is ignored. */
+    fun parseHealth(ip: String, body: String, port: Int = DEFAULT_PORT): Scoreboard? = try {
         val json = JSONObject(body)
         if (json.optString("app") != APP) null
-        else Scoreboard(ip, json.optString("host").ifBlank { ip }, json.optString("appVersion"))
+        else Scoreboard(ip, json.optString("host").ifBlank { ip }, json.optString("appVersion"), port = port)
     } catch (_: Exception) {
         null
     }
@@ -68,14 +71,16 @@ object Discovery {
         null
     }
 
-    fun probe(ip: String, timeoutMs: Int = 700): Scoreboard? =
-        get("http://$ip:$PORT/api/health", timeoutMs)?.let { parseHealth(ip, it) }
+    fun validPort(port: Int) = port in 1..65535
 
-    fun matchOf(server: Scoreboard): Scoreboard = withMatch(server, get("http://${server.ip}:$PORT/api/live", 1500))
+    fun probe(ip: String, port: Int, timeoutMs: Int = 700): Scoreboard? =
+        get("http://$ip:$port/api/health", timeoutMs)?.let { parseHealth(ip, it, port) }
+
+    fun matchOf(server: Scoreboard): Scoreboard = withMatch(server, get("${server.base}/api/live", 1500))
 
     /** Pit colours set on the laptop (Settings → Pit TV), or null if unreadable. */
-    fun pitColors(ip: String): Pair<String, String>? = try {
-        val json = JSONObject(get("http://$ip:$PORT/api/settings", 1500) ?: "")
+    fun pitColors(server: Scoreboard): Pair<String, String>? = try {
+        val json = JSONObject(get("${server.base}/api/settings", 1500) ?: "")
         val left = json.optString("pitsideLeftColor"); val right = json.optString("pitsideRightColor")
         if (left.matches(HEX) && right.matches(HEX)) left to right else null
     } catch (_: Exception) {
@@ -84,9 +89,10 @@ object Discovery {
 
     private val HEX = Regex("^#[0-9a-fA-F]{6}$")
 
-    /** One scan of the /24. Call [cancel] to stop early; results come back on the calling thread's callbacks via [post]. */
+    /** One scan of the /24 on one port. Call [cancel] to stop early; results come back on the calling thread's callbacks via [post]. */
     class Scan(
         private val hosts: List<String>,
+        private val port: Int,
         private val onProgress: (checked: Int) -> Unit,
         private val onDone: (List<Scoreboard>) -> Unit,
     ) {
@@ -98,7 +104,7 @@ object Discovery {
                 val checked = AtomicInteger()
                 val tasks = hosts.map { ip ->
                     Callable {
-                        val found = if (cancelled.get()) null else probe(ip)
+                        val found = if (cancelled.get()) null else probe(ip, port)
                         onProgress(checked.incrementAndGet())
                         found
                     }

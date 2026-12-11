@@ -56,6 +56,7 @@ If `adb connect` is refused, the TV probably uses **Wireless debugging** instead
 
 - **Opening the app:** the start screen shows while the app tries last time's laptop. If it answers, the pit screen opens. Otherwise the app scans the TV's network (the last number of the address, 1 to 254), which takes a few seconds.
 - **One laptop found:** it connects by itself. **Two or more:** pick one with the arrows and OK. **None:** it scans again every 5 seconds, or choose Type address. While it searches, OK also opens Type address.
+- **Port:** the TV looks on port 3000. If the laptop runs on another port (`PORT`), open Type address and change the number after the colon; the TV remembers it for later searches.
 - **OK on the pit screen** opens the menu: Back to the pit screen, Search again, Choose a scoreboard, Type address, Diagnostics, Reload the pit screen. Diagnostics shows the TV model, the WebView version, the screen size, and the frame rate with the share of slow frames.
 - **BACK** closes the menu. It does nothing on the pit screen, so nobody closes it by accident. **Hold BACK** for about a second to exit the app.
 - **Lost laptop:** the app checks the laptop every 10 seconds. After three misses it blanks the screen and scans again, reconnecting by itself when the same laptop (by computer name) turns up, even at a new address.

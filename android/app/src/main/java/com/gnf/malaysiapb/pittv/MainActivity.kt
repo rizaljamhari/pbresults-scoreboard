@@ -52,9 +52,13 @@ class MainActivity : Activity() {
     private var lostHost: String? = null
     private var typed: String? = null
     private var typeError: String? = null
+    private var typedPortValue = Discovery.DEFAULT_PORT
     private var retryIn = 0
     private var misses = 0
     private var pitUrl: String? = null
+
+    /** The port of the last scoreboard that answered; scans use it, so a crew that changed PORT types it once. */
+    private val port get() = prefs.getInt("port", Discovery.DEFAULT_PORT)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -102,7 +106,7 @@ class MainActivity : Activity() {
         val started = SystemClock.uptimeMillis()
         val lastIp = prefs.getString("ip", null)
         background {
-            val found = lastIp?.let { Discovery.probe(it, 1500) }
+            val found = lastIp?.let { Discovery.probe(it, port, 1500) }
             val wait = (SPLASH_MS - (SystemClock.uptimeMillis() - started)).coerceAtLeast(0)
             main.postDelayed({ if (found != null) connect(found) else startScan(choose = false) }, wait)
         }
@@ -116,11 +120,12 @@ class MainActivity : Activity() {
         if (hosts.isEmpty()) return notFound()
         scanChecked = 0
         scanTotal = hosts.size
-        scanRange = tvIp!!.substringBeforeLast('.') + ".1 – 254"
+        scanRange = tvIp!!.substringBeforeLast('.') + ".1 – 254 · port $port"
         screen = "searching"
         showShell()
         scan = Discovery.Scan(
             hosts,
+            port,
             onProgress = { n -> if (n % 8 == 0 || n == hosts.size) main.post { if (screen == "searching") { scanChecked = n; render() } } },
             onDone = { found -> main.post { scanDone(found, choose) } },
         ).also { it.start() }
@@ -160,11 +165,11 @@ class MainActivity : Activity() {
         server = found
         lostHost = null
         typed = null
-        prefs.edit().putString("ip", found.ip).putString("host", found.host).apply()
+        prefs.edit().putString("ip", found.ip).putString("host", found.host).putInt("port", found.port).apply()
         screen = "found"
         showShell()
         background {
-            Discovery.pitColors(found.ip)?.let { (left, right) ->
+            Discovery.pitColors(found)?.let { (left, right) ->
                 prefs.edit().putString("left", left).putString("right", right).apply()
             }
         }
@@ -173,7 +178,7 @@ class MainActivity : Activity() {
 
     private fun showPit() {
         val target = server ?: return
-        val url = "http://${target.ip}:${Discovery.PORT}/pitside"
+        val url = "${target.base}/pitside"
         screen = "pit"
         if (pitUrl != url) {
             pitUrl = url
@@ -195,7 +200,7 @@ class MainActivity : Activity() {
             val target = server ?: return
             if (screen != "pit" && screen != "menu") return
             background {
-                val ok = Discovery.probe(target.ip, 2000) != null
+                val ok = Discovery.probe(target.ip, target.port, 2000) != null
                 main.post {
                     if (screen != "pit" && screen != "menu") return@post
                     misses = if (ok) 0 else misses + 1
@@ -226,20 +231,26 @@ class MainActivity : Activity() {
         stopTimers()
         scan?.cancel()
         typed = server?.ip ?: prefs.getString("ip", null) ?: tvAddress()
+        typedPortValue = server?.port ?: port
         typeError = null
         screen = "type"
         showShell()
     }
 
-    private fun connectTyped(ip: String) {
+    private fun connectTyped(ip: String, typedPort: Int) {
         typed = ip
+        typedPortValue = typedPort
         typeError = null
+        if (!Discovery.validPort(typedPort)) {
+            typeError = "The port must be between 1 and 65535"
+            return render()
+        }
         background {
-            val found = Discovery.probe(ip, 2500)?.let { Discovery.matchOf(it) }
+            val found = Discovery.probe(ip, typedPort, 2500)?.let { Discovery.matchOf(it) }
             main.post {
                 if (screen != "type") return@post
                 if (found != null) connect(found) else {
-                    typeError = "No scoreboard answered at $ip:${Discovery.PORT}"
+                    typeError = "No scoreboard answered at $ip:$typedPort"
                     render()
                 }
             }
@@ -278,6 +289,7 @@ class MainActivity : Activity() {
             .put("server", server?.toJson() ?: JSONObject.NULL)
             .put("retryIn", retryIn)
             .put("typed", typed ?: JSONObject.NULL)
+            .put("port", typedPortValue)
             .put("error", typeError ?: JSONObject.NULL)
             .put("diag", prefs.getBoolean("diag", false))
             .put("version", BuildConfig.VERSION_NAME)
@@ -286,7 +298,7 @@ class MainActivity : Activity() {
     }
 
     private fun Scoreboard.toJson() = JSONObject()
-        .put("ip", ip).put("host", host).put("version", version)
+        .put("ip", ip).put("port", port).put("host", host).put("version", version)
         .put("left", left).put("right", right).put("source", source)
 
     /** Messages from the shell page. Runs on a WebView thread, so everything hops to the main thread. */
@@ -298,7 +310,7 @@ class MainActivity : Activity() {
                 val ip = msg.optString("ip")
                 when (msg.optString("do")) {
                     "ready" -> { shellReady = true; render() }
-                    "connect" -> if (msg.optBoolean("typed")) connectTyped(ip) else servers.firstOrNull { it.ip == ip }?.let { connect(it) }
+                    "connect" -> if (msg.optBoolean("typed")) connectTyped(ip, msg.optInt("port", port)) else servers.firstOrNull { it.ip == ip }?.let { connect(it) }
                     "rescan" -> { lostHost = null; startScan(choose = false) }
                     "choose" -> startScan(choose = true)
                     "type" -> openType()

@@ -86,7 +86,7 @@
   .oct.focus { color: var(--ink); }
   .oct.focus::before, .oct.focus::after { position: absolute; left: 50%; transform: translateX(-50%); font: 50px/1 system-ui, sans-serif; color: var(--accent); }
   .oct.focus::before { content: "▲"; top: -70px; } .oct.focus::after { content: "▼"; bottom: -70px; }
-  .port { color: var(--faint); }
+  .oct.port { min-width: 300px; }
 
   .menu { position: absolute; right: 0; top: 0; bottom: 0; width: 720px; padding: 72px 72px 64px; background: var(--ground); border-left: 2px solid var(--line); display: flex; flex-direction: column; animation: slide .3s cubic-bezier(.16,1,.3,1); }
   @keyframes slide { from { transform: translateX(100%); } }
@@ -103,9 +103,9 @@
   .credit { position: absolute; left: 0; right: 0; top: 1004px; height: 52px; display: flex; align-items: center; justify-content: center; gap: 18px;
     font-size: 34px; font-weight: 400; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
   .credit b { font-weight: 700; color: #e6e8ec; }
-  .credit .badge { width: 52px; height: 52px; }
-  .credit i { width: 2px; height: 34px; background: var(--faint); margin: 0 10px; }
-  .credit .wordmark { height: 34px; }
+  .credit img { width: 48px; height: 48px; }
+  .credit img + b { margin-left: -4px; }
+  .credit i { font-style: normal; color: var(--faint); margin: 0 6px; }
 
   .splash { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
   .mark { display: flex; align-items: center; gap: 40px; font: 220px/1 "Bebas Neue", sans-serif; letter-spacing: .06em; animation: pop .7s cubic-bezier(.16,1,.3,1); }
@@ -134,7 +134,7 @@
 <script>
   "use strict";
   const stage = document.getElementById("stage");
-  let state = null, focusIdx = 0, octets = null, octIdx = 3;
+  let state = null, focusIdx = 0, octets = null, port = 3000, portTyping = false; // portTyping: the first digit replaces the old port
 
   function fit() { const d = document.documentElement; stage.style.transform = `scale(${Math.min(d.clientWidth / 1920, d.clientHeight / 1080)})`; } // innerWidth is wrong in Android WebView without a wide viewport
   addEventListener("resize", fit); fit();
@@ -144,7 +144,7 @@
 
   const ambient = `<div class="ambient"><i class="l"></i><i class="r"></i></div>`;
   const chrome = (s) => `<div class="brand"><i></i>PIT TV</div><div class="me"><b>${esc(s.tv.name)}</b>This TV · ${esc(s.tv.ip || "no network")}</div>`;
-  const credit = `<div class="credit"><img class="badge" src="goro-badge.png" alt=""><span>Powered by</span><b>Goro and Friends</b><i></i><img class="wordmark" src="malaysiapb-wordmark-light.svg" alt="MalaysiaPB"></div>`;
+  const credit = `<div class="credit"><span>Powered by</span><img src="goro-mark.png" alt=""><b>Goro And Friends</b><i>·</i><img src="mpb-icon.png" alt=""><b>malaysiapb.com</b></div>`;
   const hint = (...parts) => `<div class="hint">${parts.map(([k, t]) => `<span><kbd>${k}</kbd>${t}</span>`).join("")}</div>`;
   const page = (s, body, extra = "") => ambient + chrome(s) + `<div class="centre">${body}</div>` + extra + credit;
 
@@ -183,18 +183,18 @@
 
     notfound: (s) => page(s, `<div class="warn">!</div><h1>No scoreboard found</h1>
         <div class="checks">
-          <div><em>1</em>The scoreboard app is running on the laptop</div>
-          <div><em>2</em>This TV and the laptop are on the same Wi-Fi</div>
+          <div><em>1</em>The scoreboard app is running</div>
+          <div><em>2</em>This TV and the scoreboard are on the same network</div>
           <div><em>3</em>Venue Wi-Fi may block devices from seeing each other. Use the crew router or a phone hotspot</div>
         </div>
         <div class="btns"><div class="btn primary f" data-act="rescan">Search again</div><div class="btn f" data-act="type">Type address</div></div>
         <div class="retry">${s.retryIn ? `Searching again by itself in ${s.retryIn} s` : ""}</div>`),
 
     type: (s) => {
-      if (!octets) { octets = (s.typed || s.tv.ip || "192.168.1.1").split(".").map(Number); octIdx = 3; }
-      return page(s, `<h1>Type the laptop's address</h1>
-        <div class="sub">It's the IPv4 address in the laptop's Wi-Fi settings. Usually only the last number changes</div>
-        <div class="addr">${octets.map((o, i) => `<span class="oct f" data-oct="${i}">${o}</span>`).join('<span class="dot">.</span>')}<span class="port">:3000</span></div>
+      if (!octets) { octets = (s.typed || s.tv.ip || "192.168.1.1").split(".").map(Number); port = s.port || 3000; }
+      return page(s, `<h1>Type address</h1>
+        <div class="sub">The scoreboard's network address and port</div>
+        <div class="addr">${octets.map((o, i) => `<span class="oct f" data-oct="${i}">${o}</span>`).join('<span class="dot">.</span>')}<span class="dot">:</span><span class="oct port f" data-port>${port}</span></div>
         <div class="btns"><div class="btn primary f" data-act="connectTyped">Connect</div></div>
         <div class="error">${esc(s.error || "")}</div>`,
         hint(["▲ ▼", "or number keys · Change"], ["◀ ▶", "Move"], ["OK", "Connect"], ["BACK", "Cancel"]));
@@ -253,7 +253,7 @@
 
   function activate(el) {
     const act = el.dataset.act;
-    if (act === "connectTyped") return post({ do: "connect", ip: octets.join("."), typed: true });
+    if (act === "connectTyped") return post({ do: "connect", ip: octets.join("."), port, typed: true });
     if (act) post({ do: act, ip: el.dataset.ip });
   }
 
@@ -263,6 +263,16 @@
     if (state.screen === "searching" && e.key === "Enter") { post({ do: "type" }); e.preventDefault(); return; }
     if (!list.length) return;
     const el = list[Math.min(focusIdx, list.length - 1)];
+    if (el.dataset.port != null) {
+      if (e.key === "ArrowUp" || e.key === "ArrowDown") { port = Math.min(65535, Math.max(1, port + (e.key === "ArrowUp" ? 1 : -1))); portTyping = false; el.textContent = port; e.preventDefault(); return; }
+      if (/^\d$/.test(e.key)) {
+        const typed = Number(!portTyping || String(port).length >= 5 ? e.key : String(port) + e.key);
+        portTyping = true;
+        port = typed > 65535 ? Number(e.key) : typed;
+        el.textContent = port; e.preventDefault(); return;
+      }
+    }
+    portTyping = false;
     const oct = el.dataset.oct != null ? Number(el.dataset.oct) : -1;
     if (oct >= 0) {
       if (e.key === "ArrowUp" || e.key === "ArrowDown") {

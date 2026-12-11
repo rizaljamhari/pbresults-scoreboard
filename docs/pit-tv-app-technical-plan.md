@@ -35,7 +35,7 @@ Out of scope: Samsung/LG TV apps, an app store listing, sound, per-pit settings,
 ## 2. Server changes (small)
 
 1. **Identify the server.** Add `app: "pbresults-scoreboard"` to `getHealthStatus()` in `src/server/health.ts`, so the scan can't mistake another device on port 3000 for the scoreboard. Update its test and `docs/api-reference.md`.
-2. **Port.** The scan checks 3000 only. Crews who change `PORT` use "Type address". Not worth scanning more ports.
+2. **Port.** The scan checks one port: 3000, or the port of the last scoreboard the TV connected to. Crews who change `PORT` enter it once in "Type address" (the number after the colon); the TV remembers it. Not worth scanning more ports.
 
 Nothing else. The server already listens on `0.0.0.0`, and the pitside page already reconnects by itself and registers in the screen list on Operations.
 
