@@ -4087,10 +4087,33 @@ tr[aria-selected="true"] .pba-row-open {
 }
 
 .pba-ml-stage {
-  max-width: 140px;
-  overflow: hidden;
+  max-width: 240px;
   color: var(--ad-muted);
-  text-overflow: ellipsis;
+}
+
+/* Division and stage, filled in as you go. */
+.pba-ml-tags {
+  display: flex;
+  gap: 4px;
+}
+
+.pba-ml-tags .pba-input {
+  width: 0;
+  min-width: 0;
+  flex: 1 1 0;
+}
+
+.pba-ml-result {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.pba-ml-score {
+  width: 40px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 .pba-ml-side-btn {

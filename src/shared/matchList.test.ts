@@ -30,7 +30,8 @@ function game(id: string, gameId: number | null, home: string, away: string, bes
     away: { label: away, teamId: null, name: "" },
     bestOf,
     notes: "",
-    turnGroup: null
+    turnGroup: null,
+    result: null
   };
 }
 

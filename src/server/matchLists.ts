@@ -3,6 +3,8 @@ import {
   isPlaceholderLabel,
   matchListSchema,
   sideStatus,
+  scheduledGameSchema,
+  type GameResult,
   type MatchList,
   type MatchListsState,
   type ScheduledGame,
@@ -11,6 +13,7 @@ import {
 } from "../shared/matchList.js";
 import { listExplicitTeamMatchNames, normalizeTeamName } from "../shared/teamMatching.js";
 import type { TeamRecord } from "../shared/theme.js";
+import type { FinishedMatch, FinishedTeam } from "../shared/website.js";
 import {
   createTeamRecord,
   getMatchListsState,
@@ -88,13 +91,25 @@ export function createMatchList(input: { name: string; sourceFileName?: string |
   return list;
 }
 
+/**
+ * The page saves whole lists, from what it last loaded. Results are the scoreboard's: a save keeps the stored result of
+ * each game, and a game that got a result since the page loaded is kept even if the page did not know about it.
+ * Results change through their own endpoints, and a played game is removed with deleteGame.
+ */
+export function mergeServerResults(current: ScheduledGame[], incoming: ScheduledGame[]): ScheduledGame[] {
+  const stored = new Map(current.map((game) => [game.id, game]));
+  const incomingIds = new Set(incoming.map((game) => game.id));
+  const games = incoming.map((game) => ({ ...game, result: stored.get(game.id)?.result ?? null }));
+  return [...games, ...current.filter((game) => game.result && !incomingIds.has(game.id))];
+}
+
 export function updateMatchList(id: string, input: { name: string; games: ScheduledGame[]; backToBackGroups?: string[] }): MatchList {
   const state = getMatchListsState();
   const current = requireList(state, id);
   const list = matchListSchema.parse({
     ...current,
     name: input.name,
-    games: input.games,
+    games: mergeServerResults(current.games, input.games),
     backToBackGroups: input.backToBackGroups ?? current.backToBackGroups,
     updatedAt: new Date().toISOString()
   });
@@ -157,4 +172,111 @@ export function applyTeamMapping(listId: string, request: TeamMappingRequest): {
   });
   saveMatchListsState(replaceList(state, next));
   return { list: next, changedTeamIds };
+}
+
+function sideIs(side: ScheduledSide, team: FinishedTeam) {
+  if (side.teamId && team.teamId) return side.teamId === team.teamId;
+  const wanted = normalizeTeamName(team.tabletName);
+  return Boolean(wanted) && [side.label, side.name].some((name) => name.trim() && normalizeTeamName(name) === wanted);
+}
+
+function localTime(iso: string) {
+  const date = new Date(iso);
+  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+}
+
+/**
+ * Writes a finished match onto a list: over its own earlier result (a correction), else onto the first unplayed game
+ * with the same two teams (a schedule entered first), else as a new game at the end, home and away by where the teams
+ * started, taking the division and stage of the game before it (filled in as you go).
+ */
+export function applyFinishedMatch(list: MatchList, match: FinishedMatch, newId: () => string): { games: ScheduledGame[]; gameId: string } {
+  // A scheduled game may print the teams the other way round; its own home and away win.
+  const swapped = (game: ScheduledGame) => sideIs(game.home, match.away) && sideIs(game.away, match.home);
+  const resultFor = (game: ScheduledGame): GameResult => ({
+    matchId: match.matchId,
+    home: swapped(game) ? match.away.score : match.home.score,
+    away: swapped(game) ? match.home.score : match.away.score,
+    endedAt: match.endedAt,
+    syncedAs: game.result?.syncedAs ?? null
+  });
+  const plays = (game: ScheduledGame) => game.kind === "game" && ((sideIs(game.home, match.home) && sideIs(game.away, match.away)) || swapped(game));
+  const target = list.games.find((game) => game.result?.matchId === match.matchId) ?? list.games.find((game) => !game.result && plays(game));
+  if (target) {
+    return { games: list.games.map((game) => (game.id === target.id ? { ...game, result: resultFor(game) } : game)), gameId: target.id };
+  }
+  const previous = [...list.games].reverse().find((game) => game.kind === "game");
+  const side = (team: FinishedTeam): ScheduledSide => ({ label: team.tabletName.slice(0, 80), teamId: team.teamId, name: "" });
+  const game = scheduledGameSchema.parse({
+    id: newId(),
+    gameId: Math.max(0, ...list.games.map((item) => item.gameId ?? 0)) + 1,
+    time: localTime(match.endedAt),
+    division: previous?.division ?? "",
+    stage: previous?.stage ?? "",
+    kind: "game",
+    home: side(match.home),
+    away: side(match.away)
+  });
+  return { games: [...list.games, { ...game, result: resultFor(game) }], gameId: game.id };
+}
+
+/** Records a finished match on the active list, starting a list for today when none is active. */
+export function recordFinishedMatch(match: FinishedMatch): MatchList {
+  let state = getMatchListsState();
+  let list = state.activeListId ? state.lists.find((item) => item.id === state.activeListId) : undefined;
+  if (!list) {
+    const day = new Date(match.endedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+    list = createMatchList({ name: `Results ${day}`, games: [] });
+    state = setActiveMatchList(list.id);
+  }
+  const { games } = applyFinishedMatch(list, match, randomUUID);
+  const next = matchListSchema.parse({ ...list, games, updatedAt: new Date().toISOString() });
+  saveMatchListsState(replaceList(getMatchListsState(), next));
+  return next;
+}
+
+function changeGame(listId: string, gameId: string, change: (game: ScheduledGame) => ScheduledGame | null): MatchList {
+  const state = getMatchListsState();
+  const list = requireList(state, listId);
+  if (!list.games.some((game) => game.id === gameId)) throw new MatchListError("Game not found", 404);
+  const games = list.games.flatMap((game) => {
+    if (game.id !== gameId) return [game];
+    const next = change(game);
+    return next ? [next] : [];
+  });
+  const next = matchListSchema.parse({ ...list, games, updatedAt: new Date().toISOString() });
+  saveMatchListsState(replaceList(state, next));
+  return next;
+}
+
+/** The operator corrects a score, or enters one for a game the scoreboard did not see end. */
+export function setGameResult(listId: string, gameId: string, score: { home: number; away: number }): MatchList {
+  return changeGame(listId, gameId, (game) => ({
+    ...game,
+    result: {
+      matchId: game.result?.matchId ?? `manual-${randomUUID()}`,
+      home: score.home,
+      away: score.away,
+      endedAt: game.result?.endedAt ?? new Date().toISOString(),
+      syncedAs: game.result?.syncedAs ?? null
+    }
+  }));
+}
+
+export function clearGameResult(listId: string, gameId: string): MatchList {
+  return changeGame(listId, gameId, (game) => ({ ...game, result: null }));
+}
+
+export function deleteGame(listId: string, gameId: string): MatchList {
+  return changeGame(listId, gameId, () => null);
+}
+
+/** Notes what the website accepted, unless the game changed while it was being sent. */
+export function markResultSynced(listId: string, gameId: string, sentAs: string, stillCurrent: (game: ScheduledGame) => boolean) {
+  const state = getMatchListsState();
+  const list = state.lists.find((item) => item.id === listId);
+  const game = list?.games.find((item) => item.id === gameId);
+  if (!list || !game?.result || !stillCurrent(game)) return;
+  const next = { ...list, games: list.games.map((item) => (item.id === gameId && item.result ? { ...item, result: { ...item.result, syncedAs: sentAs } } : item)) };
+  saveMatchListsState(replaceList(state, next));
 }

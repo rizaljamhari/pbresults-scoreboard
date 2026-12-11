@@ -39,7 +39,8 @@ const shared = {
   backups: sharedLoader("backups", api.getBackups),
   remoteAccess: sharedLoader("remoteAccess", api.getRemoteAccessStatus),
   teams: sharedLoader("teams", api.getTeams),
-  matchLists: sharedLoader("matchLists", api.getMatchLists)
+  matchLists: sharedLoader("matchLists", api.getMatchLists),
+  website: sharedLoader("website", api.getWebsiteStatus)
 };
 
 export function useSettings() {
@@ -160,6 +161,11 @@ export function useUpdateStatus() {
 
 export function useBackups() {
   return useResource(shared.backups, [], { domain: "backups", refreshOnEvents: true });
+}
+
+/** malaysiapb.com publishing status, refreshed when the server announces a change (not on every tick). */
+export function useWebsiteStatus() {
+  return useResource(shared.website, [], { domain: "website", refreshOnEvents: true });
 }
 
 /** Remote access status, refreshed whenever the server announces a change (start, stop, expiry, reconnect). */

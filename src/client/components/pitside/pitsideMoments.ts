@@ -2,6 +2,7 @@ import { useEffect, useReducer, useRef } from "react";
 import { useAppEvents } from "../../appEvents";
 import { isTimeoutJump, teamEventSide } from "../momentTriggers";
 import type { NormalizedLiveState } from "../../../shared/theme";
+import { completedMatchToken as completedToken } from "../../../shared/website";
 
 /**
  * Pit TV moments: what to play full screen, detected from consecutive live states. Nothing is stored; a TV that
@@ -33,12 +34,6 @@ function teamOn(live: NormalizedLiveState, side: ScreenSide): MomentTeam {
 function samePair(a: NormalizedLiveState, b: NormalizedLiveState) {
   const one = [a.displayLeftTeam.name, a.displayRightTeam.name].sort().join("|");
   return one === [b.displayLeftTeam.name, b.displayRightTeam.name].sort().join("|");
-}
-
-/** A finished match: END during the break. The token changes only when a different result appears. */
-function completedToken(live: NormalizedLiveState) {
-  if (live.state !== "END" || live.period !== "BREAK") return null;
-  return `${live.round}|${live.displayLeftTeam.name}|${live.displayRightTeam.name}|${live.displayLeftTeam.score}|${live.displayRightTeam.score}`;
 }
 
 /** The moments that happened between two consecutive live states from the feed. */

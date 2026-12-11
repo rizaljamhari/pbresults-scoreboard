@@ -7,6 +7,7 @@ import { showToast } from "../toast";
 import { confirmAction } from "../confirm";
 import { Button, Chip, Grow, IconButton, Menu, Segmented, Toolbar, type MenuItem } from "../components/admin/kit";
 import { TeamPicker, type TeamChoice, type TeamLogoFor } from "../components/TeamPicker";
+import { WebsiteKeyControl } from "../components/WebsiteKeyControl";
 import {
   gameHasPlaceholder,
   isPlaceholderLabel,
@@ -178,16 +179,59 @@ function SideCell({
   );
 }
 
+/** A finished game's score, home first. Saved when the cell is left; empty both ways clears it. */
+function ResultCell({ game, onResult }: { game: ScheduledGame; onResult: (score: { home: number; away: number } | null) => void }) {
+  const stored = (value: number | undefined) => (value === undefined ? "" : String(value));
+  const [home, setHome] = useState(stored(game.result?.home));
+  const [away, setAway] = useState(stored(game.result?.away));
+  useEffect(() => {
+    setHome(stored(game.result?.home));
+    setAway(stored(game.result?.away));
+  }, [game.result?.home, game.result?.away]);
+  const commit = (event: React.FocusEvent<HTMLElement>) => {
+    if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+    if (home === stored(game.result?.home) && away === stored(game.result?.away)) return;
+    if (home === "" && away === "") return onResult(null);
+    const score = { home: Number(home || 0), away: Number(away || 0) };
+    if (Number.isInteger(score.home) && Number.isInteger(score.away) && score.home >= 0 && score.away >= 0) onResult(score);
+  };
+  const input = (value: string, set: (value: string) => void, label: string) => (
+    <input
+      className="pba-input pba-ml-score"
+      inputMode="numeric"
+      aria-label={label}
+      value={value}
+      placeholder="–"
+      onChange={(event) => set(event.target.value.replace(/\D/g, "").slice(0, 3))}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") event.currentTarget.blur();
+      }}
+    />
+  );
+  return (
+    <span className="pba-ml-result" onBlur={commit} title={game.result ? `Ended ${new Date(game.result.endedAt).toLocaleTimeString()}` : "Not played yet"}>
+      {input(home, setHome, "Home score")}
+      <span className="pba-faint">–</span>
+      {input(away, setAway, "Away score")}
+    </span>
+  );
+}
+
 function GamesTable({
   list,
   teams,
   lookup,
-  onSave
+  onSave,
+  onResult,
+  onDeleteGame
 }: {
   list: MatchList;
   teams: TeamRecord[];
   lookup: TeamLookup;
   onSave: (games: ScheduledGame[]) => void;
+  onResult: (game: ScheduledGame, score: { home: number; away: number } | null) => void;
+  /** Removes a row; a played game goes through the server, which owns results. */
+  onDeleteGame: (game: ScheduledGame) => void;
 }) {
   const update = (id: string, patch: Partial<ScheduledGame>) => onSave(list.games.map((game) => (game.id === id ? { ...game, ...patch } : game)));
   const divided = listDivisions(list).length > 1;
@@ -226,9 +270,16 @@ function GamesTable({
         away: { label: "", teamId: null, name: "" },
         bestOf: 1,
         notes: "",
-        turnGroup: null
+        turnGroup: null,
+        result: null
       }
     ]);
+  };
+  // Values used in this list, so tagging as you go stays consistent ("Pro", not "PRO").
+  const divisions = [...new Set(list.games.map((game) => game.division.trim()).filter(Boolean))];
+  const stages = [...new Set(list.games.map((game) => game.stage.trim()).filter(Boolean))];
+  const tag = (game: ScheduledGame, field: "division" | "stage", value: string) => {
+    if (value.trim() !== game[field]) update(game.id, { [field]: value.trim() });
   };
 
   return (
@@ -238,9 +289,10 @@ function GamesTable({
           <tr>
             <th className="pba-num">Game</th>
             <th>Time</th>
-            <th className="pba-col-2nd">Stage</th>
+            <th className="pba-col-2nd" title="Filled in as you go: a new game takes the one above's">Division · Stage</th>
             <th>Home</th>
             <th>Away</th>
+            <th title="Written when the match ends; type to correct it">Result</th>
             <th title="Sets in the series. The score carries from set to set; only the clock resets.">Best of</th>
             <th title="Which turn group a best-of series is in. Single games join a group from their row menu.">Turns</th>
             <th aria-label="Row actions" />
@@ -252,7 +304,7 @@ function GamesTable({
               <tr key={game.id} className="pba-ml-break">
                 <td className="pba-num pba-faint">—</td>
                 <td>{game.time}</td>
-                <td colSpan={5} className="pba-faint">
+                <td colSpan={6} className="pba-faint">
                   {game.notes || game.stage || "Break"}
                   {game.minutes ? ` · ${game.minutes} min` : ""}
                 </td>
@@ -268,13 +320,37 @@ function GamesTable({
                 </td>
                 <td>{game.time}</td>
                 <td className="pba-col-2nd pba-ml-stage" title={game.notes || undefined}>
-                  {divided && game.division ? `${game.division} · ${game.stage}` : game.stage}
+                  <span className="pba-ml-tags">
+                    <input
+                      key={`d-${game.division}`}
+                      className="pba-input"
+                      aria-label={`Division, ${gameTitle(game, divided)}`}
+                      placeholder="Division"
+                      list="pba-ml-divisions"
+                      maxLength={60}
+                      defaultValue={game.division}
+                      onBlur={(event) => tag(game, "division", event.target.value)}
+                    />
+                    <input
+                      key={`s-${game.stage}`}
+                      className="pba-input"
+                      aria-label={`Stage, ${gameTitle(game, divided)}`}
+                      placeholder="Stage"
+                      list="pba-ml-stages"
+                      maxLength={80}
+                      defaultValue={game.stage}
+                      onBlur={(event) => tag(game, "stage", event.target.value)}
+                    />
+                  </span>
                 </td>
                 <td>
                   <SideCell game={game} which="home" teams={teams} lookup={lookup} onChange={(home) => update(game.id, { home })} />
                 </td>
                 <td>
                   <SideCell game={game} which="away" teams={teams} lookup={lookup} onChange={(away) => update(game.id, { away })} />
+                </td>
+                <td>
+                  <ResultCell game={game} onResult={(score) => onResult(game, score)} />
                 </td>
                 <td>
                   <select
@@ -318,7 +394,7 @@ function GamesTable({
                     count={list.games.length}
                     extra={joinItems(game)}
                     onMove={move}
-                    onDelete={() => onSave(list.games.filter((item) => item.id !== game.id))}
+                    onDelete={() => onDeleteGame(game)}
                   />
                 </td>
               </tr>
@@ -326,6 +402,16 @@ function GamesTable({
           )}
         </tbody>
       </table>
+      <datalist id="pba-ml-divisions">
+        {divisions.map((value) => (
+          <option key={value} value={value} />
+        ))}
+      </datalist>
+      <datalist id="pba-ml-stages">
+        {stages.map((value) => (
+          <option key={value} value={value} />
+        ))}
+      </datalist>
       <div className="pba-ml-foot">
         <Button size="sm" onClick={addGame}>
           <Plus aria-hidden />
@@ -865,6 +951,31 @@ function ListDetail({
     });
   }
 
+  async function changeResult(game: ScheduledGame, score: { home: number; away: number } | null) {
+    try {
+      onChange(score ? await api.setGameResult(list.id, game.id, score) : await api.clearGameResult(list.id, game.id));
+    } catch (error) {
+      showToast({ kind: "error", message: errorMessage(error, "Couldn't save the result.") });
+      onReload();
+    }
+  }
+
+  async function deleteGame(game: ScheduledGame) {
+    if (!game.result) return save({ games: list.games.filter((item) => item.id !== game.id) });
+    const ok = await confirmAction({
+      title: "Remove a played game?",
+      message: "Its result is deleted from this list. If it was already sent, remove it on malaysiapb.com too.",
+      confirmLabel: "Remove game",
+      tone: "danger"
+    });
+    if (!ok) return;
+    try {
+      onChange(await api.deleteMatchListGame(list.id, game.id));
+    } catch (error) {
+      showToast({ kind: "error", message: errorMessage(error, "Couldn't remove the game.") });
+    }
+  }
+
   function commitName() {
     const trimmed = name.trim();
     if (!trimmed) setName(list.name);
@@ -891,19 +1002,20 @@ function ListDetail({
           {list.sourceFileName ? ` · from ${list.sourceFileName}` : ""}
         </span>
         <Grow />
+        <WebsiteKeyControl listId={list.id} listName={list.name} />
         {active ? (
           <>
-            <Chip tone="ok">
+            <Chip tone="ok" title="Finished matches are saved here, its push key carries the live score, and manual scoring's Next match follows it.">
               <Radio aria-hidden />
-              Used for manual scoring
+              Active list
             </Chip>
             <Button size="sm" variant="ghost" onClick={() => onSetActive(false)}>
               Stop using
             </Button>
           </>
         ) : (
-          <Button size="sm" onClick={() => onSetActive(true)}>
-            Use for manual scoring
+          <Button size="sm" onClick={() => onSetActive(true)} title="Finished matches are saved to the active list, and its push key carries the live score.">
+            Make active
           </Button>
         )}
         <Menu
@@ -944,7 +1056,14 @@ function ListDetail({
         {tab === "games" ? (
           <>
             <TurnGroupsBar list={list} onChange={(change) => save(change)} />
-            <GamesTable list={list} teams={teams} lookup={lookup} onSave={(games) => save({ games })} />
+            <GamesTable
+              list={list}
+              teams={teams}
+              lookup={lookup}
+              onSave={(games) => save({ games })}
+              onResult={(game, score) => void changeResult(game, score)}
+              onDeleteGame={(game) => void deleteGame(game)}
+            />
           </>
         ) : (
           <TeamMappingTable list={list} teams={teams} lookup={lookup} onMapped={onChange} />
@@ -1029,7 +1148,7 @@ export function MatchesPage() {
   async function setActive(list: MatchList, active: boolean) {
     try {
       matchLists.setData(await api.setActiveMatchList(active ? list.id : null));
-      showToast({ kind: "success", message: active ? `Next match now follows “${list.name}”.` : "Next match no longer follows a list." });
+      showToast({ kind: "success", message: active ? `“${list.name}” is now the active list. Finished matches are saved to it.` : "No list is active. The next finished match starts a new one." });
     } catch (error) {
       showToast({ kind: "error", message: errorMessage(error, "Couldn't change the list in use.") });
     }
@@ -1038,7 +1157,10 @@ export function MatchesPage() {
   async function remove(list: MatchList) {
     const ok = await confirmAction({
       title: `Delete “${list.name}”?`,
-      message: state.activeListId === list.id ? "Manual scoring stops following it. Teams already on the scoreboard stay." : "This cannot be undone.",
+      message:
+        state.activeListId === list.id
+          ? "Its results are deleted, and manual scoring stops following it. Teams already on the scoreboard stay. This cannot be undone."
+          : "Its results are deleted. This cannot be undone.",
       confirmLabel: "Delete list",
       tone: "danger"
     });
@@ -1087,7 +1209,10 @@ export function MatchesPage() {
       ) : state.lists.length === 0 ? (
         <div className="pba-empty">
           <b>No match lists yet</b>
-          <p className="pba-hint">Upload the event's schedule PDF. Manual scoring's Next match then loads each game's teams for you.</p>
+          <p className="pba-hint">
+            With PBResults, finished matches fill a list in as you go: start a new list or just play. For manual scoring, upload the event's schedule PDF so
+            Next match loads each game's teams.
+          </p>
           <Button variant="primary" disabled={uploading} onClick={() => fileRef.current?.click()}>
             <FileUp aria-hidden />
             Upload schedule PDF
@@ -1102,7 +1227,7 @@ export function MatchesPage() {
                 <button key={list.id} type="button" className="pba-ml-list" aria-current={list.id === selected?.id ? "true" : undefined} onClick={() => select(list.id)}>
                   <span className="pba-ml-list-name">{list.name}</span>
                   <span className="pba-ml-list-meta">
-                    {state.activeListId === list.id ? <Chip tone="ok">In use</Chip> : null}
+                    {state.activeListId === list.id ? <Chip tone="ok">Active</Chip> : null}
                     {missing ? <Chip tone="warning">{missing} to link</Chip> : null}
                     <span className="pba-hint">{list.games.filter((game) => game.kind === "game").length} games</span>
                   </span>

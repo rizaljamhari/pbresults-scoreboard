@@ -16,6 +16,20 @@ export const scheduledSideSchema = z.object({
   name: z.string().max(40).default("")
 });
 
+/**
+ * A finished game's result, by team (home/away), whichever side each team ended on. Written by the scoreboard when a
+ * match ends (PBResults or manual scoring) and editable on the Matches page.
+ */
+export const gameResultSchema = z.object({
+  /** The live match it came from; the website overwrites a result with the same id. */
+  matchId: z.string().min(1).max(64),
+  home: z.number().int().min(0).max(999),
+  away: z.number().int().min(0).max(999),
+  endedAt: z.string(),
+  /** The result as malaysiapb.com last accepted it (its JSON); any edit makes it differ, so it is sent again. */
+  syncedAs: z.string().max(2000).nullable().default(null)
+});
+
 export const scheduledGameSchema = z.object({
   id: z.string().min(1),
   /** The schedule's game number; null for a break. */
@@ -33,7 +47,8 @@ export const scheduledGameSchema = z.object({
    * The games this one takes turns with: a group name set on the Matches page, "" for its own turn (a series plays
    * back to back), or null for the automatic group (best-of series by division and stage; single games on their own).
    */
-  turnGroup: z.string().max(60).nullable().default(null)
+  turnGroup: z.string().max(60).nullable().default(null),
+  result: gameResultSchema.nullable().default(null)
 });
 
 /** A game's turn group when it plays on its own. */
@@ -129,6 +144,7 @@ export const teamMappingRequestSchema = z.discriminatedUnion("action", [
 
 export type ScheduledSide = z.infer<typeof scheduledSideSchema>;
 export type ScheduledGame = z.infer<typeof scheduledGameSchema>;
+export type GameResult = z.infer<typeof gameResultSchema>;
 export type MatchList = z.infer<typeof matchListSchema>;
 export type MatchListsState = z.infer<typeof matchListsStateSchema>;
 export type ManualSchedule = z.infer<typeof manualScheduleSchema>;
