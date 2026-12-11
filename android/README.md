@@ -2,7 +2,7 @@
 
 A full-screen shell for the pit screen (`/pitside`) on Android TV and Google TV. See `docs/pit-tv-app-technical-plan.md`.
 
-**Phase 1 test build.** You type the laptop's address once. After that the pit screen opens full screen and the TV stays awake. Finding the laptop automatically comes in phase 2.
+**Phase 2 test build.** The app finds the scoreboard laptop on the network by itself and opens the pit screen full screen, with the TV kept awake. The laptop must run a scoreboard build that includes the `app` field in `/api/health` (newer than 2.5.0); older laptops aren't found, even by typing the address.
 
 ## Build
 
@@ -38,10 +38,11 @@ If `adb connect` is refused, the TV probably uses **Wireless debugging** instead
 
 ## Using it
 
-- **First launch:** type the laptop's IP address (for example `192.168.100.23`) and press Connect. The port `:3000` and `/pitside` are added for you. You can also type a full URL.
-- **OK** shows or hides the diagnostics: the TV model, the WebView version, the screen size, and the frame rate with the share of slow frames.
-- **BACK** returns to the address screen.
-- If the laptop can't be reached, the app tries again every 5 seconds.
+- **Opening the app:** the start screen shows while the app tries last time's laptop. If it answers, the pit screen opens. Otherwise the app scans the TV's network (the last number of the address, 1 to 254), which takes a few seconds.
+- **One laptop found:** it connects by itself. **Two or more:** pick one with the arrows and OK. **None:** it scans again every 5 seconds, or choose Type address. While it searches, OK also opens Type address.
+- **OK on the pit screen** opens the menu: Back to the pit screen, Search again, Choose a scoreboard, Type address, Diagnostics, Reload the pit screen. Diagnostics shows the TV model, the WebView version, the screen size, and the frame rate with the share of slow frames.
+- **BACK** closes the menu. It does nothing on the pit screen, so nobody closes it by accident. **Hold BACK** for about a second to exit the app.
+- **Lost laptop:** the app checks the laptop every 10 seconds. After three misses it blanks the screen and scans again, reconnecting by itself when the same laptop (by computer name) turns up, even at a new address.
 
 ## Phase 1 checklist (per TV)
 

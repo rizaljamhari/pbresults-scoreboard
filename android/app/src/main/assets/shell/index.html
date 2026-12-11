@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Pit TV</title>
+<!-- The app's own screens. Design: docs/mockups/pit-tv-app.html. The app calls render(state); the page answers through PitTv.post(json). -->
+<style>
+  @font-face { font-family: "Bebas Neue"; src: url("fonts/bebas-neue-latin-400-normal.woff2") format("woff2"); font-weight: 400; }
+  @font-face { font-family: "Barlow Condensed"; src: url("fonts/barlow-condensed-latin-400-normal.woff2") format("woff2"); font-weight: 400; }
+  @font-face { font-family: "Barlow Condensed"; src: url("fonts/barlow-condensed-latin-500-normal.woff2") format("woff2"); font-weight: 500; }
+  @font-face { font-family: "Barlow Condensed"; src: url("fonts/barlow-condensed-latin-700-normal.woff2") format("woff2"); font-weight: 700; }
+
+  /* The pit screen's palette (src/client/pitside.css), so the app and the pit screen read as one product. */
+  :root { --ink: #f4f5f7; --dim: #8b919c; --faint: #6e7480; --ground: #07090d; --accent: #f5b301; --on-accent: #111; --green: #9fe3b0; --red: #ff5a4e; --card: #12151b; --line: #232833;
+    --cl: #e23b3b; --cr: #2f7bf5; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+  body { color: var(--ink); }
+
+  /* A fixed 1920×1080 stage, scaled to the TV, like the pit screen. */
+  .stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; transform-origin: 0 0;
+    font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-weight: 500; }
+  .screen { position: absolute; inset: 0; background: var(--ground); }
+  .screen.menu-screen { background: transparent; }
+
+  .ambient { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+  .ambient i { position: absolute; width: 1500px; height: 1500px; border-radius: 50%; opacity: .2; }
+  .ambient .l { left: -700px; top: -420px; background: radial-gradient(circle, var(--cl) 0%, transparent 62%); animation: driftL 60s ease-in-out infinite alternate; }
+  .ambient .r { right: -700px; bottom: -520px; background: radial-gradient(circle, var(--cr) 0%, transparent 62%); animation: driftR 52s ease-in-out infinite alternate; }
+  .ambient::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.55) 100%); }
+  @keyframes driftL { to { transform: translate(260px, 300px) scale(1.12); } }
+  @keyframes driftR { to { transform: translate(-300px, -240px) scale(1.1); } }
+
+  .brand { position: absolute; left: 96px; top: 64px; display: flex; align-items: center; gap: 18px; font: 44px/1 "Bebas Neue", sans-serif; letter-spacing: .08em; color: var(--dim); }
+  .brand i { width: 18px; height: 18px; border-radius: 4px; background: var(--accent); }
+  .me { position: absolute; right: 96px; top: 64px; text-align: right; font-size: 34px; color: var(--dim); line-height: 1.2; }
+  .me b { display: block; color: var(--ink); font-weight: 700; font-size: 40px; }
+  .hint { position: absolute; left: 0; right: 0; bottom: 128px; display: flex; justify-content: center; gap: 56px; font-size: 32px; color: var(--dim); }
+  .hint kbd { display: inline-grid; place-items: center; min-width: 52px; height: 52px; padding: 0 14px; margin-right: 14px; border-radius: 26px; border: 3px solid var(--faint); color: var(--ink); font: 700 26px "Barlow Condensed", sans-serif; }
+
+  .centre { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; text-align: center; }
+  h1 { margin: 0; font: 120px/1 "Bebas Neue", sans-serif; letter-spacing: .04em; font-weight: 400; }
+  .sub { margin-top: 22px; font-size: 44px; color: var(--dim); }
+  .sub b { color: var(--ink); font-weight: 700; }
+
+  .radar { position: relative; width: 300px; height: 300px; margin-bottom: 64px; }
+  .radar::before { content: ""; position: absolute; inset: 120px; border-radius: 50%; background: var(--accent); }
+  .radar i { position: absolute; inset: 0; border-radius: 50%; border: 6px solid var(--accent); opacity: 0; animation: ping 2.4s cubic-bezier(.2,.6,.3,1) infinite; }
+  .radar i:nth-child(2) { animation-delay: .8s; } .radar i:nth-child(3) { animation-delay: 1.6s; }
+  @keyframes ping { 0% { transform: scale(.3); opacity: .9; } 100% { transform: scale(1); opacity: 0; } }
+  .bar { width: 760px; height: 14px; border-radius: 7px; background: var(--line); margin-top: 48px; overflow: hidden; }
+  .bar b { display: block; height: 100%; background: var(--accent); border-radius: 7px; transition: width .3s; }
+  .count { margin-top: 18px; font-size: 32px; color: var(--dim); font-variant-numeric: tabular-nums; }
+
+  .tick { width: 220px; height: 220px; border-radius: 50%; background: var(--green); display: grid; place-items: center; margin-bottom: 56px; animation: pop .5s cubic-bezier(.16,1,.3,1); }
+  .tick svg { width: 120px; height: 120px; }
+  @keyframes pop { from { transform: scale(.4); opacity: 0; } }
+
+  .f { outline: none; transition: transform .15s, box-shadow .15s, background .15s; }
+  .f.focus { box-shadow: 0 0 0 8px var(--accent); transform: scale(1.04); }
+  .btns { display: flex; gap: 32px; margin-top: 64px; }
+  .btn { min-width: 360px; padding: 26px 48px; border-radius: 18px; background: var(--card); border: 3px solid var(--line); font: 700 44px/1 "Barlow Condensed", sans-serif; color: var(--ink); text-align: center; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+
+  .cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 48px; margin-top: 72px; max-width: 1800px; }
+  .card { width: 640px; padding: 44px 48px; border-radius: 24px; background: var(--card); border: 3px solid var(--line); text-align: left; }
+  .card .host { font: 72px/1 "Bebas Neue", sans-serif; letter-spacing: .03em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card .ip { margin-top: 10px; font-size: 36px; color: var(--dim); }
+  .card .match { margin-top: 36px; padding-top: 28px; border-top: 2px solid var(--line); font-size: 40px; font-weight: 700; display: flex; justify-content: space-between; gap: 16px; }
+  .card .match span { color: var(--dim); font-weight: 500; }
+  .card .seen { margin-top: 14px; font-size: 30px; color: var(--green); }
+  .card .seen.old { color: var(--dim); }
+
+  .warn { width: 200px; height: 200px; border-radius: 50%; border: 10px solid var(--accent); display: grid; place-items: center; font: 150px/1 "Bebas Neue", sans-serif; color: var(--accent); margin-bottom: 48px; }
+  .checks { margin-top: 48px; display: grid; gap: 18px; text-align: left; font-size: 40px; }
+  .checks div { display: flex; gap: 22px; align-items: baseline; }
+  .checks em { font-style: normal; color: var(--accent); font-weight: 700; width: 36px; }
+  .retry { margin-top: 28px; font-size: 32px; color: var(--dim); }
+  .error { margin-top: 28px; font-size: 36px; color: var(--red); min-height: 44px; }
+
+  .addr { display: flex; align-items: center; gap: 6px; margin-top: 72px; font: 180px/1 "Bebas Neue", sans-serif; font-variant-numeric: tabular-nums; }
+  .addr .dot { color: var(--dim); }
+  .oct { min-width: 230px; padding: 20px 24px 6px; border-radius: 20px; background: var(--card); border: 3px solid var(--line); text-align: center; position: relative; color: var(--dim); }
+  .oct.focus { color: var(--ink); }
+  .oct.focus::before, .oct.focus::after { position: absolute; left: 50%; transform: translateX(-50%); font: 50px/1 system-ui, sans-serif; color: var(--accent); }
+  .oct.focus::before { content: "▲"; top: -70px; } .oct.focus::after { content: "▼"; bottom: -70px; }
+  .port { color: var(--faint); }
+
+  .menu { position: absolute; right: 0; top: 0; bottom: 0; width: 720px; padding: 72px 72px 64px; background: var(--ground); border-left: 2px solid var(--line); display: flex; flex-direction: column; animation: slide .3s cubic-bezier(.16,1,.3,1); }
+  @keyframes slide { from { transform: translateX(100%); } }
+  .menu .now { font-size: 32px; color: var(--dim); line-height: 1.3; }
+  .menu .now b { display: block; color: var(--ink); font: 64px/1.05 "Bebas Neue", sans-serif; letter-spacing: .03em; margin-top: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .menu .now .ok { color: var(--green); }
+  .items { margin-top: 48px; display: grid; gap: 14px; }
+  .item { display: flex; justify-content: space-between; align-items: center; padding: 24px 32px; border-radius: 16px; font-size: 42px; font-weight: 700; }
+  .item span { color: var(--dim); font-weight: 500; font-size: 36px; }
+  .item.focus { background: var(--accent); color: var(--on-accent); box-shadow: none; transform: none; }
+  .item.focus span { color: #3b2c00; }
+  .menu .foot { margin-top: auto; font-size: 28px; color: var(--faint); }
+
+  .credit { position: absolute; left: 0; right: 0; top: 1004px; height: 52px; display: flex; align-items: center; justify-content: center; gap: 18px;
+    font-size: 34px; font-weight: 400; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
+  .credit b { font-weight: 700; color: #e6e8ec; }
+  .credit .badge { width: 52px; height: 52px; }
+  .credit i { width: 2px; height: 34px; background: var(--faint); margin: 0 10px; }
+  .credit .wordmark { height: 34px; }
+
+  .splash { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .mark { display: flex; align-items: center; gap: 40px; font: 220px/1 "Bebas Neue", sans-serif; letter-spacing: .06em; animation: pop .7s cubic-bezier(.16,1,.3,1); }
+  .mark i { width: 96px; height: 96px; border-radius: 20px; background: var(--accent); }
+  @keyframes rise { from { transform: translateY(30px); opacity: 0; } }
+  .powered { margin-top: 96px; font-size: 40px; letter-spacing: .16em; text-transform: uppercase; color: var(--dim); animation: rise .7s .2s cubic-bezier(.16,1,.3,1) backwards; }
+  .makers { --row1: 86px; --row2: 38px; --rgap: 16px; display: grid; grid-template-columns: 1fr auto 1fr; width: 100%; align-items: center; margin-top: 28px;
+    animation: rise .7s .3s cubic-bezier(.16,1,.3,1) backwards; }
+  .makers .lock { display: grid; grid-template-rows: var(--row1) var(--row2); row-gap: var(--rgap); align-items: center; }
+  .makers .goro { justify-self: end; grid-template-columns: auto auto; grid-template-areas: "badge gname" "badge gtag"; }
+  .makers .mpb { justify-self: start; grid-template-areas: "wm" "mcap"; }
+  .makers .badge { grid-area: badge; width: calc(var(--row1) + var(--row2) + var(--rgap)); height: calc(var(--row1) + var(--row2) + var(--rgap)); margin-right: 18px; }
+  .makers .gname { grid-area: gname; font: 69px/1 "Bebas Neue", sans-serif; letter-spacing: .03em; color: #fff; white-space: nowrap; transform: translateY(5px); }
+  .makers .sep { width: 3px; height: calc(var(--row1) + var(--row2) + var(--rgap)); margin: 0 40px; background: var(--line); }
+  .makers .wordmark { grid-area: wm; height: var(--row1); }
+  .makers .gtag, .makers .mcap { font-size: 28px; line-height: var(--row2); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; white-space: nowrap; }
+  .makers .gtag { grid-area: gtag; color: var(--dim); font-size: 22px; letter-spacing: .1em; }
+  .makers .mcap { grid-area: mcap; color: var(--ink); }
+  .makers .gname, .makers .gtag, .makers .mcap { justify-self: center; }
+
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="stage" id="stage"></div>
+<script>
+  "use strict";
+  const stage = document.getElementById("stage");
+  let state = null, focusIdx = 0, octets = null, octIdx = 3;
+
+  function fit() { const d = document.documentElement; stage.style.transform = `scale(${Math.min(d.clientWidth / 1920, d.clientHeight / 1080)})`; } // innerWidth is wrong in Android WebView without a wide viewport
+  addEventListener("resize", fit); fit();
+
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const post = (msg) => { try { PitTv.post(JSON.stringify(msg)); } catch (e) { console.log("PitTv.post", msg); } };
+
+  const ambient = `<div class="ambient"><i class="l"></i><i class="r"></i></div>`;
+  const chrome = (s) => `<div class="brand"><i></i>PIT TV</div><div class="me"><b>${esc(s.tv.name)}</b>This TV · ${esc(s.tv.ip || "no network")}</div>`;
+  const credit = `<div class="credit"><img class="badge" src="goro-badge.png" alt=""><span>Powered by</span><b>Goro and Friends</b><i></i><img class="wordmark" src="malaysiapb-wordmark-light.svg" alt="MalaysiaPB"></div>`;
+  const hint = (...parts) => `<div class="hint">${parts.map(([k, t]) => `<span><kbd>${k}</kbd>${t}</span>`).join("")}</div>`;
+  const page = (s, body, extra = "") => ambient + chrome(s) + `<div class="centre">${body}</div>` + extra + credit;
+
+  const screens = {
+    launch: () => ambient + `<div class="splash">
+        <div class="mark"><i></i>PIT TV</div>
+        <div class="powered">Powered by</div>
+        <div class="makers">
+          <div class="lock goro"><img class="badge" src="goro-badge.png" alt=""><b class="gname">Goro And Friends</b><span class="gtag">Live streaming &amp; broadcasting</span></div>
+          <i class="sep"></i>
+          <div class="lock mpb"><img class="wordmark" src="malaysiapb-wordmark-light.svg" alt="MalaysiaPB"><span class="mcap">malaysiapb.com</span></div>
+        </div></div>`,
+
+    searching: (s) => {
+      const sc = s.scan || { checked: 0, total: 0, range: "" };
+      const pct = sc.total ? Math.round((sc.checked / sc.total) * 100) : 0;
+      const title = s.lost ? "Lost the scoreboard" : "Looking for the scoreboard";
+      const sub = s.lost
+        ? `<b>${esc(s.lost)}</b> stopped answering. Looking for it again`
+        : s.last ? `Trying <b>${esc(s.last)}</b> from last time, then the whole network` : "Checking every device on this network";
+      return page(s, `<div class="radar"><i></i><i></i><i></i></div><h1>${title}</h1><div class="sub">${sub}</div>
+        <div class="bar"><b style="width:${pct}%"></b></div>
+        <div class="count">${esc(sc.range)} · checked ${sc.checked} of ${sc.total}</div>`, hint(["OK", "Type address"]));
+    },
+
+    found: (s) => page(s, `<div class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="#06080c" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+        <h1>${esc(s.server.host)}</h1><div class="sub">${esc(s.server.ip)} · version ${esc(s.server.version)} · opening the pit screen</div>`),
+
+    picker: (s) => page(s, `<h1>${s.servers.length === 1 ? "One scoreboard on this network" : s.servers.length + " scoreboards on this network"}</h1>
+        <div class="sub">Pick the one running this deck</div>
+        <div class="cards">${s.servers.map((v) => `<div class="card f" data-act="connect" data-ip="${esc(v.ip)}">
+            <div class="host">${esc(v.host)}</div><div class="ip">${esc(v.ip)} · v${esc(v.version)}</div>
+            ${v.left || v.right ? `<div class="match">${esc(v.left)} <span>vs</span> ${esc(v.right)}</div>` : `<div class="match"><span>No match yet</span></div>`}
+            <div class="seen${v.source === "pbresults" ? "" : " old"}">● ${esc(sourceLabel(v.source))}</div></div>`).join("")}</div>`,
+      hint(["◀ ▶", "Choose"], ["OK", "Connect"])),
+
+    notfound: (s) => page(s, `<div class="warn">!</div><h1>No scoreboard found</h1>
+        <div class="checks">
+          <div><em>1</em>The scoreboard app is running on the laptop</div>
+          <div><em>2</em>This TV and the laptop are on the same Wi-Fi</div>
+          <div><em>3</em>Venue Wi-Fi may block devices from seeing each other. Use the crew router or a phone hotspot</div>
+        </div>
+        <div class="btns"><div class="btn primary f" data-act="rescan">Search again</div><div class="btn f" data-act="type">Type address</div></div>
+        <div class="retry">${s.retryIn ? `Searching again by itself in ${s.retryIn} s` : ""}</div>`),
+
+    type: (s) => {
+      if (!octets) { octets = (s.typed || s.tv.ip || "192.168.1.1").split(".").map(Number); octIdx = 3; }
+      return page(s, `<h1>Type the laptop's address</h1>
+        <div class="sub">It's the IPv4 address in the laptop's Wi-Fi settings. Usually only the last number changes</div>
+        <div class="addr">${octets.map((o, i) => `<span class="oct f" data-oct="${i}">${o}</span>`).join('<span class="dot">.</span>')}<span class="port">:3000</span></div>
+        <div class="btns"><div class="btn primary f" data-act="connectTyped">Connect</div></div>
+        <div class="error">${esc(s.error || "")}</div>`,
+        hint(["▲ ▼", "or number keys · Change"], ["◀ ▶", "Move"], ["OK", "Connect"], ["BACK", "Cancel"]));
+    },
+
+    menu: (s) => `<div class="menu">
+        <div class="now">Connected to<b>${esc(s.server.host)}</b><span class="ok">●</span> ${esc(s.server.ip)} · v${esc(s.server.version)}</div>
+        <div class="items">
+          <div class="item f" data-act="closeMenu">Back to the pit screen</div>
+          <div class="item f" data-act="rescan">Search again</div>
+          <div class="item f" data-act="choose">Choose a scoreboard</div>
+          <div class="item f" data-act="type">Type address</div>
+          <div class="item f" data-act="diag">Diagnostics <span>${s.diag ? "On" : "Off"}</span></div>
+          <div class="item f" data-act="reload">Reload the pit screen</div>
+        </div>
+        <div class="foot">Pit TV ${esc(s.version)} · Built by Goro and Friends · malaysiapb.com<br>Hold BACK to exit</div>
+      </div>`,
+  };
+
+  function sourceLabel(src) {
+    return src === "pbresults" ? "Live feed" : src === "manual" ? "Manual scoring" : src === "rehearsal" ? "Rehearsal" : "Waiting for a feed";
+  }
+
+  /** Called by the app with the whole state; redraws the current screen. */
+  function render(next) {
+    const screenChanged = !state || state.screen !== next.screen;
+    if (screenChanged) { focusIdx = 0; if (next.screen !== "type") octets = null; }
+    state = next;
+    document.documentElement.style.setProperty("--cl", next.colors?.left || "#e23b3b");
+    document.documentElement.style.setProperty("--cr", next.colors?.right || "#2f7bf5");
+    const draw = screens[next.screen];
+    if (!draw) return;
+    // Keep animations running: only rebuild when the screen changes or its content does.
+    const html = `<div class="screen${next.screen === "menu" ? " menu-screen" : ""}">${draw(next)}</div>`;
+    if (screenChanged || html !== stage.dataset.html) {
+      if (!screenChanged && next.screen === "searching") updateSearching(next); else { stage.innerHTML = html; }
+      stage.dataset.html = html;
+    }
+    paint();
+  }
+
+  // The scan progress updates many times a second; patch the numbers instead of restarting the radar.
+  function updateSearching(s) {
+    const sc = s.scan || { checked: 0, total: 0, range: "" };
+    const bar = stage.querySelector(".bar b"), count = stage.querySelector(".count");
+    if (!bar || !count) { stage.innerHTML = `<div class="screen">${screens.searching(s)}</div>`; return; }
+    bar.style.width = (sc.total ? Math.round((sc.checked / sc.total) * 100) : 0) + "%";
+    count.textContent = `${sc.range} · checked ${sc.checked} of ${sc.total}`;
+  }
+
+  const focusables = () => [...stage.querySelectorAll(".f")];
+  function paint() {
+    const list = focusables();
+    list.forEach((el, i) => el.classList.toggle("focus", i === Math.min(focusIdx, list.length - 1)));
+  }
+
+  function activate(el) {
+    const act = el.dataset.act;
+    if (act === "connectTyped") return post({ do: "connect", ip: octets.join("."), typed: true });
+    if (act) post({ do: act, ip: el.dataset.ip });
+  }
+
+  addEventListener("keydown", (e) => {
+    if (!state) return;
+    const list = focusables();
+    if (state.screen === "searching" && e.key === "Enter") { post({ do: "type" }); e.preventDefault(); return; }
+    if (!list.length) return;
+    const el = list[Math.min(focusIdx, list.length - 1)];
+    const oct = el.dataset.oct != null ? Number(el.dataset.oct) : -1;
+    if (oct >= 0) {
+      if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+        const step = e.key === "ArrowUp" ? 1 : -1;
+        octets[oct] = (octets[oct] + step + 256) % 256;
+        el.textContent = octets[oct]; e.preventDefault(); return;
+      }
+      if (/^\d$/.test(e.key)) {
+        const typed = Number(String(octets[oct] >= 100 ? "" : octets[oct]) + e.key);
+        octets[oct] = typed > 255 ? Number(e.key) : typed;
+        el.textContent = octets[oct]; e.preventDefault(); return;
+      }
+    }
+    const vertical = state.screen === "menu";
+    const next = vertical ? "ArrowDown" : "ArrowRight", prev = vertical ? "ArrowUp" : "ArrowLeft";
+    if (e.key === next || (!vertical && e.key === "ArrowDown")) { focusIdx = Math.min(focusIdx + 1, list.length - 1); paint(); e.preventDefault(); }
+    else if (e.key === prev || (!vertical && e.key === "ArrowUp")) { focusIdx = Math.max(focusIdx - 1, 0); paint(); e.preventDefault(); }
+    else if (e.key === "Enter") { activate(el); e.preventDefault(); }
+  });
+
+  post({ do: "ready" });
+</script>
+</body>
+</html>

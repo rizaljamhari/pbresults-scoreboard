@@ -1,6 +1,6 @@
 # Pit TV App (Android)
 
-Status: phase 1 built (test build on the Hisense and Onn pending) · 2026-12-11
+Status: phases 1 and 2 built (test builds on the Hisense and Onn pending) · 2026-12-11
 
 A small Android TV app that finds the scoreboard laptop on the network by itself and shows the pit screen full screen. Nobody types an IP address at the venue.
 

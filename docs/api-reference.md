@@ -292,6 +292,8 @@ Returns local readiness independently of the upstream PBResults feed:
 
 ```json
 {
+  "app": "pbresults-scoreboard",
+  "host": "MEDIA-LAPTOP",
   "status": "ok",
   "ready": true,
   "appVersion": "1.8.0",
@@ -301,6 +303,8 @@ Returns local readiness independently of the upstream PBResults feed:
   "clientBuildPresent": true
 }
 ```
+
+`app` is always `"pbresults-scoreboard"` and `host` is the computer's name. The Pit TV Android app scans the network for this endpoint and uses both to find and label the scoreboard laptop.
 
 ### `GET /api/runtime-info`
 
