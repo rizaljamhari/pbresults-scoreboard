@@ -8,9 +8,9 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;500;700&family=Bebas+Neue&display=swap" rel="stylesheet" />
 <style>
-  /* Goro and Friends palette: navy, gold, sky blue, pale blue. */
-  :root { --g-navy: #06193c; --g-gold: #cfb68a; --g-sky: #6eafe1; --g-pale: #d4eaf3;
-    --ink: #eef1f6; --dim: #8b9ab3; --faint: #74839d; --ground: #020916; --accent: #b89e70; --on-accent: #050f22; --green: #8fd3a1; --red: #ff5a4e; --card: #08142b; --line: #14254a; }
+  /* The pit screen's palette (src/client/pitside.css), so the app and the pit screen read as one product. */
+  :root { --ink: #f4f5f7; --dim: #8b919c; --faint: #6e7480; --ground: #07090d; --accent: #f5b301; --on-accent: #111; --green: #9fe3b0; --red: #ff5a4e; --card: #12151b; --line: #232833;
+    --cl: #e23b3b; --cr: #2f7bf5; }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   html, body { margin: 0; height: 100%; }
@@ -107,7 +107,7 @@
   .item { display: flex; justify-content: space-between; align-items: center; padding: 24px 32px; border-radius: 16px; font-size: 42px; font-weight: 700; }
   .item span { color: var(--dim); font-weight: 500; font-size: 36px; }
   .item.focus { background: var(--accent); color: var(--on-accent); box-shadow: none; transform: none; }
-  .item.focus span { color: #3a3220; }
+  .item.focus span { color: #3b2c00; }
   .menu .foot { margin-top: auto; font-size: 28px; color: var(--faint); }
 
   /* Diagnostics: phase 1 tool for comparing the Hisense and the Onn */
@@ -115,7 +115,7 @@
   .diag b { color: var(--green); font-weight: 600; } .diag .bad { color: var(--red); }
 
   /* Identify: the operator presses Identify on Operations, each TV shows its name */
-  .ident { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(2,9,22,.78); }
+  .ident { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(4,6,10,.72); }
   .ident div { padding: 60px 120px; border-radius: 40px; background: var(--accent); color: var(--on-accent); text-align: center; font: 220px/1 "Bebas Neue", sans-serif; letter-spacing: .04em; animation: pop .5s cubic-bezier(.16,1,.3,1); }
   .ident small { display: block; font: 700 48px/1.2 "Barlow Condensed", sans-serif; letter-spacing: 0; margin-top: 18px; }
 
@@ -163,26 +163,36 @@
   .foot-logos { display: flex; align-items: center; gap: 24px; margin-bottom: 18px; }
   .foot-logos img { width: 72px; height: 72px; } .foot-logos img.w { width: auto; height: 36px; }
 
-  /* App icons in the Goro and Friends palette: navy ground, gold ring, sky blue, white. */
+  /* App icons in the pit screen palette: near-black, faint red and blue glows, amber. The faded Goro badge sits inside the icon. */
   .tile.app { position: relative; overflow: hidden; display: flex; align-items: center; gap: 44px; padding: 0 56px;
-    background: var(--g-navy);
+    background: radial-gradient(circle at 0% 0%, rgba(226,59,59,.32), transparent 58%), radial-gradient(circle at 100% 100%, rgba(47,123,245,.32), transparent 58%), var(--ground);
     box-shadow: 0 0 0 8px #fff; transform: scale(1.06); transform-origin: left center; }
-  .tile.app::before { content: ""; position: absolute; inset: 16px; border-radius: 14px; border: 3px solid var(--g-gold); pointer-events: none; }
+  .tile.app::before { content: ""; position: absolute; inset: 16px; border-radius: 14px; border: 3px solid var(--accent); pointer-events: none; }
   .tile.app .b { width: 236px; height: 236px; flex: none; margin-left: -4px; }
   .tile.app .t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 18px; }
   .tile.app .name { white-space: nowrap; font: 118px/.86 "Bebas Neue", sans-serif; letter-spacing: .04em; color: #fff; }
-  .tile.app .rule { width: 100%; height: 6px; border-radius: 3px; background: var(--g-gold); }
+  .tile.app .rule { width: 100%; height: 6px; border-radius: 3px; background: var(--accent); }
   .tile.app .wm { height: 40px; align-self: flex-start; }
   .h2b { margin-top: 56px !important; }
   .icons { display: flex; align-items: flex-end; gap: 56px; }
-  .sq { position: relative; width: 256px; height: 256px; border-radius: 56px; background: var(--g-navy); display: flex; flex-direction: column; align-items: center; justify-content: center;
+  .sq { position: relative; width: 256px; height: 256px; border-radius: 56px;
+    background: linear-gradient(rgba(7,9,13,.8), rgba(7,9,13,.8)), url("pit-tv-app/goro-badge.png") center / 62% no-repeat, radial-gradient(circle at 0% 0%, rgba(226,59,59,.32), transparent 58%), radial-gradient(circle at 100% 100%, rgba(47,123,245,.32), transparent 58%), var(--ground); display: flex; flex-direction: column; align-items: center; justify-content: center;
     font: 80px/.84 "Bebas Neue", sans-serif; letter-spacing: .04em; color: #fff; padding-top: 6px; }
-  .sq::before { content: ""; position: absolute; inset: 20px; border-radius: 50%; border: 6px solid var(--g-gold); }
-  .sq::after { content: ""; position: absolute; inset: 34px; border-radius: 50%; border: 2px solid var(--g-pale); opacity: .5; }
-  .sq .tv { color: var(--g-sky); }
+  .sq::before { content: ""; position: absolute; inset: 20px; border-radius: 50%; border: 6px solid var(--accent); }
+  .sq::after { content: ""; position: absolute; inset: 34px; border-radius: 50%; border: 2px solid var(--dim); opacity: .5; }
+  .sq .tv { color: var(--accent); }
   .sq.small { width: 128px; height: 128px; border-radius: 28px; font-size: 40px; padding-top: 3px; }
   .sq.small::before { inset: 10px; border-width: 3px; } .sq.small::after { inset: 17px; border-width: 1px; }
   .sq.round { border-radius: 50%; }
+
+  /* Ambient, copied from the pit screen: two slow side-coloured glows and a vignette. */
+  .ambient { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+  .ambient i { position: absolute; width: 1500px; height: 1500px; border-radius: 50%; opacity: .2; }
+  .ambient .l { left: -700px; top: -420px; background: radial-gradient(circle, var(--cl) 0%, transparent 62%); animation: driftL 60s ease-in-out infinite alternate; }
+  .ambient .r { right: -700px; bottom: -520px; background: radial-gradient(circle, var(--cr) 0%, transparent 62%); animation: driftR 52s ease-in-out infinite alternate; }
+  .ambient::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.55) 100%); }
+  @keyframes driftL { to { transform: translate(260px, 300px) scale(1.12); } }
+  @keyframes driftR { to { transform: translate(-300px, -240px) scale(1.1); } }
 </style>
 </head>
 <body>
@@ -212,6 +222,7 @@
   </section>
 
   <section class="screen" data-s="Launch">
+    <div class="ambient"><i class="l"></i><i class="r"></i></div>
     <div class="splash">
       <div class="mark"><i></i>PIT TV</div>
       <div class="powered">Powered by</div>
@@ -225,6 +236,7 @@
 
   <!-- 1 Searching -->
   <section class="screen" data-s="Searching">
+    <div class="ambient"><i class="l"></i><i class="r"></i></div>
     <div class="brand"><i></i>PIT TV</div>
     <div class="me"><b>Home pit</b>This TV · 192.168.100.41</div>
     <div class="centre">
@@ -241,6 +253,7 @@
 
   <!-- 2 Found -->
   <section class="screen" data-s="Found">
+    <div class="ambient"><i class="l"></i><i class="r"></i></div>
     <div class="brand"><i></i>PIT TV</div>
     <div class="me"><b>Home pit</b>This TV · 192.168.100.41</div>
     <div class="centre">
@@ -254,6 +267,7 @@
 
   <!-- 3 Picker -->
   <section class="screen" data-s="Picker">
+    <div class="ambient"><i class="l"></i><i class="r"></i></div>
     <div class="brand"><i></i>PIT TV</div>
     <div class="me"><b>Home pit</b>This TV · 192.168.100.41</div>
     <div class="centre" style="top: 46%">
@@ -281,6 +295,7 @@
 
   <!-- 4 Nothing found -->
   <section class="screen" data-s="Nothing found">
+    <div class="ambient"><i class="l"></i><i class="r"></i></div>
     <div class="brand"><i></i>PIT TV</div>
     <div class="me"><b>Home pit</b>This TV · 192.168.100.41</div>
     <div class="centre">
@@ -303,6 +318,7 @@
 
   <!-- 5 Type address -->
   <section class="screen" data-s="Type address">
+    <div class="ambient"><i class="l"></i><i class="r"></i></div>
     <div class="brand"><i></i>PIT TV</div>
     <div class="me"><b>Home pit</b>This TV · 192.168.100.41</div>
     <div class="centre">
@@ -345,6 +361,7 @@
 
   <!-- 7 Lost -->
   <section class="screen" data-s="Lost">
+    <div class="ambient"><i class="l"></i><i class="r"></i></div>
     <div class="brand"><i></i>PIT TV</div>
     <div class="me"><b>Home pit</b>This TV · 192.168.100.41</div>
     <div class="centre">
