@@ -1,0 +1,705 @@
+<!doctype html>
+<html lang="en" data-admin-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Fields Overview</title>
+<style>
+  :root {
+    --ad-ground: #f5f5f2; --ad-surface: #ffffff; --ad-side: #fbfbf9; --ad-line: #e4e4de; --ad-line-strong: #d6d6cf;
+    --ad-field: #f7f7f4; --ad-hover: #efefea; --ad-text: #1d1d1b; --ad-muted: #5f5f59; --ad-faint: #66665f; --ad-switch-off: #cfcfc8;
+    --ad-accent: #2f66d6; --ad-accent-soft: #e7eefc; --ad-accent-ink: #1d4fb3; --ad-on-accent: #ffffff;
+    --ad-tally: #c0281e; --ad-tally-soft: #fde9e7; --ad-draft: #7a4b00; --ad-draft-soft: #fff3cf;
+    --ad-ok: #1f7a45; --ad-ok-soft: #e3f4ea; --ad-live: #1f9d55; --ad-crit: #b3261e; --ad-crit-soft: #fdecea; --ad-warn-dot: #d99a17;
+    --pop: 0 1px 2px rgb(20 20 16 / 0.06), 0 12px 32px -8px rgb(20 20 16 / 0.22);
+    --new: #2f66d6;
+  }
+  :root[data-admin-theme="dark"] {
+    --ad-ground: #131315; --ad-surface: #1e1e22; --ad-side: #19191c; --ad-line: #2f2f35; --ad-line-strong: #3a3a41;
+    --ad-field: #17171a; --ad-hover: #28282d; --ad-text: #ececea; --ad-muted: #b1b1b8; --ad-faint: #8f8f97; --ad-switch-off: #45454c;
+    --ad-accent: #6f9bff; --ad-accent-soft: #1d2945; --ad-accent-ink: #a9c3ff; --ad-on-accent: #0b1d36;
+    --ad-tally: #ff5c50; --ad-tally-soft: #3a1c1a; --ad-draft: #f0cf7a; --ad-draft-soft: #3d3216;
+    --ad-ok: #7fd6a2; --ad-ok-soft: #173325; --ad-live: #3ccf7f; --ad-crit: #ff8a80; --ad-crit-soft: #3a1a18; --ad-warn-dot: #f0cf7a;
+    --pop: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 32px -8px rgb(0 0 0 / 0.7);
+    --new: #6f9bff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--ad-ground); color: var(--ad-text); font: 400 13px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-variant-numeric: tabular-nums; }
+  button { font: inherit; color: inherit; }
+  svg { flex: none; }
+  .grow { flex: 1; }
+  [hidden] { display: none !important; }
+
+  /* Mockup controls (outside the product). Add ",clean" to the URL hash to hide them. */
+  .mk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 16px; border-bottom: 1px solid var(--ad-line); background: var(--ad-side); }
+  .mk b { font-weight: 650; }
+  .mk .grp { display: flex; gap: 2px; padding: 3px; border: 1px solid var(--ad-line); border-radius: 9px; background: var(--ad-surface); }
+  .mk .grp button { border: 0; background: none; padding: 5px 10px; border-radius: 6px; cursor: pointer; color: var(--ad-muted); font-weight: 600; }
+  .mk .grp button[aria-pressed="true"] { background: var(--ad-accent-soft); color: var(--ad-accent-ink); }
+  .mk .sim { border: 1px dashed var(--ad-line-strong); background: var(--ad-surface); padding: 6px 10px; border-radius: 7px; cursor: pointer; font-weight: 600; color: var(--ad-crit); }
+  .mk p { flex-basis: 100%; margin: 0; color: var(--ad-muted); max-width: 1080px; }
+  .legend { display: inline-flex; align-items: center; gap: 6px; color: var(--ad-faint); font-size: 12px; }
+  .legend i { width: 10px; height: 10px; border-radius: 4px; outline: 2px dashed var(--new); outline-offset: 1px; }
+  .is-new { outline: 2px dashed var(--new); outline-offset: 2px; border-radius: 7px; }
+  body.clean .mk { display: none; }
+  body.clean .is-new { outline: 0; }
+
+  /* Shell: the app fills the window and never scrolls */
+  .app { display: grid; grid-template-columns: 232px minmax(0, 1fr); height: 100vh; min-height: 600px; }
+  .side { display: flex; flex-direction: column; border-right: 1px solid var(--ad-line); background: var(--ad-side); padding: 10px 8px; }
+  .brand { display: flex; align-items: center; gap: 9px; padding: 6px 8px 14px; font-weight: 650; }
+  .brand span { display: grid; width: 26px; height: 26px; place-items: center; border-radius: 7px; background: var(--ad-text); color: var(--ad-ground); font-size: 11.5px; font-weight: 800; }
+  .nav { display: grid; gap: 1px; }
+  .nav a { display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 32px; padding: 0 10px; border-radius: 7px; color: var(--ad-text); text-decoration: none; font-weight: 500; }
+  .nav a.on { background: var(--ad-accent-soft); color: var(--ad-accent-ink); font-weight: 600; }
+  .nav a small { color: var(--ad-faint); font-size: 11.5px; }
+  .nav a .badge { margin-left: auto; display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--ad-draft-soft); color: var(--ad-draft); font-size: 11.5px; font-weight: 700; }
+  .nav a .badge.crit { background: var(--ad-crit); color: #fff; }
+  .livebox { margin: 8px 2px 4px; padding: 10px 12px; border: 1px solid var(--ad-line); border-radius: 9px; background: var(--ad-surface); display: grid; gap: 5px; font-size: 12.5px; }
+  .lrow { display: grid; grid-template-columns: 52px 12px 1fr; align-items: center; gap: 4px; }
+  .lrow .k { color: var(--ad-faint); font-size: 11.5px; }
+
+  main { min-width: 0; min-height: 0; display: grid; grid-template-rows: 52px auto minmax(0, 1fr); position: relative; overflow: hidden; }
+  .toolbar { display: flex; align-items: center; gap: 8px; white-space: nowrap; padding: 0 16px 0 20px; border-bottom: 1px solid var(--ad-line); background: var(--ad-surface); }
+  .toolbar h1 { margin: 0; font-size: 14px; font-weight: 650; }
+  .toolbar h1 small { color: var(--ad-faint); font-weight: 500; margin-left: 4px; }
+  .meta { color: var(--ad-muted); font-size: 12px; }
+  .faint { color: var(--ad-faint); }
+  .now-clock { font-size: 14px; font-weight: 650; margin: 0 4px; }
+
+  .chip { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: 999px; background: var(--ad-hover); color: var(--ad-muted); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+  .chip.ok { background: var(--ad-ok-soft); color: var(--ad-ok); }
+  .chip.warn { background: var(--ad-draft-soft); color: var(--ad-draft); }
+  .chip.crit { background: var(--ad-crit-soft); color: var(--ad-crit); }
+  .chip.air { background: var(--ad-tally-soft); color: var(--ad-tally); }
+  .chip.sm { height: 20px; padding: 0 7px; }
+  .dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ad-switch-off); }
+  .dot.live { background: var(--ad-live); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ad-live) 22%, transparent); }
+  .dot.ok { background: var(--ad-live); }
+  .dot.tally { background: var(--ad-tally); }
+  .dot.warn { background: var(--ad-warn-dot); } .dot.crit { background: var(--ad-crit); }
+  .dot.off { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ad-faint); }
+
+  .btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border: 1px solid var(--ad-line); border-radius: 7px; background: var(--ad-surface); font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .btn:hover { background: var(--ad-hover); }
+  .btn.sm { height: 26px; padding: 0 8px; font-size: 12px; }
+  .btn.primary { background: var(--ad-accent); border-color: var(--ad-accent); color: var(--ad-on-accent); }
+  .btn.ghost { border-color: transparent; background: none; color: var(--ad-muted); }
+  .btn.ghost:hover { background: var(--ad-hover); color: var(--ad-text); }
+  .btn[disabled] { opacity: .4; pointer-events: none; }
+  .btn[aria-pressed="true"] { background: var(--ad-accent-soft); border-color: var(--ad-accent); color: var(--ad-accent-ink); }
+  .ibtn { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 7px; background: none; color: var(--ad-muted); cursor: pointer; }
+  .ibtn:hover { background: var(--ad-hover); }
+  code { font: 600 11.5px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 2px 5px; border-radius: 6px; background: var(--ad-field); border: 1px solid var(--ad-line); }
+
+  .switch { position: relative; display: inline-block; width: 34px; height: 20px; border-radius: 999px; background: var(--ad-switch-off); flex: none; border: 0; padding: 0; cursor: pointer; }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .25); }
+  .switch.on { background: var(--ad-accent); } .switch.on::after { left: 16px; }
+
+  /* Day line */
+  .dayline { display: flex; align-items: center; gap: 18px; padding: 8px 20px; border-bottom: 1px solid var(--ad-line); background: var(--ad-surface); font-size: 12.5px; white-space: nowrap; overflow: hidden; }
+  .dayline .it { display: inline-flex; align-items: center; gap: 8px; }
+  .dayline .k { color: var(--ad-faint); }
+  .dayline b { font-weight: 650; }
+  .dayline .warn { color: var(--ad-draft); font-weight: 650; }
+  .prog { height: 6px; border-radius: 999px; background: var(--ad-hover); overflow: hidden; display: flex; gap: 2px; }
+  .prog i { display: block; height: 100%; background: var(--ad-accent); }
+  .prog i.f2 { opacity: .7; } .prog i.f3 { opacity: .45; }
+  .dayline .prog { width: 120px; }
+
+  /* Cards: a 2 x 2 grid that fills the rest of the window */
+  .cards { min-height: 0; padding: 12px 16px 14px; display: grid; grid-template-columns: repeat(2, minmax(0, 620px)); grid-template-rows: auto; align-content: start; gap: 12px; }
+  .fc { display: flex; flex-direction: column; border: 1px solid var(--ad-line); border-radius: 10px; background: var(--ad-surface); min-width: 0; min-height: 0; overflow: hidden; }
+  .fc.t-warn { border-color: var(--ad-warn-dot); }
+  .fc.t-crit { border-color: var(--ad-crit); box-shadow: 0 0 0 1px var(--ad-crit); }
+  .fc.sel, .fc.sel.t-warn, .fc.sel.t-crit { border-color: var(--ad-accent); box-shadow: 0 0 0 1px var(--ad-accent); }
+  .fc-h { display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 14px; border-bottom: 1px solid var(--ad-line); white-space: nowrap; }
+  .fc-h h2 { margin: 0; font-size: 15px; font-weight: 650; }
+  .fc-h .played { color: var(--ad-faint); font-size: 12px; }
+  .fc-h .contact { display: inline-flex; align-items: center; gap: 5px; color: var(--ad-muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .fc-h .contact b { color: var(--ad-text); font-weight: 600; }
+
+  .prob { display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 14px; border-bottom: 1px solid var(--ad-line); background: var(--ad-draft-soft); color: var(--ad-draft); font-size: 12.5px; min-width: 0; }
+  .prob.crit { background: var(--ad-crit-soft); color: var(--ad-crit); }
+  .prob .txt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .prob b { font-weight: 650; }
+  .prob .step { color: var(--ad-text); }
+  .prob .more { flex: none; font-size: 12px; font-weight: 600; }
+
+  .fc-b { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }
+  .deck { padding: 8px 14px; display: flex; flex-direction: column; gap: 6px; min-width: 0; justify-content: center; }
+  .lbl { display: flex; align-items: center; gap: 6px; color: var(--ad-faint); font-size: 11.5px; font-weight: 550; white-space: nowrap; }
+  .lbl .late { margin-left: auto; }
+  .score { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 10px; }
+  .tn { min-width: 0; font-size: 16px; font-weight: 650; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tn.r { text-align: right; }
+  .tn.unlinked { color: var(--ad-draft); }
+  .n { font-size: 24px; font-weight: 650; letter-spacing: -.01em; text-align: center; line-height: 1.1; }
+  .clk { color: var(--ad-muted); font-size: 12px; text-align: center; }
+  .clk.run { color: var(--ad-ok); font-weight: 600; }
+  .line { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 6px; font-size: 12.5px; white-space: nowrap; }
+  .line .k { color: var(--ad-faint); font-size: 12px; }
+  .line span:last-child { overflow: hidden; text-overflow: ellipsis; }
+  .line b { font-weight: 600; }
+  .deck .sep { border-top: 1px dashed var(--ad-line); }
+
+  .health { padding: 8px 14px; border-left: 1px solid var(--ad-line); display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; }
+  .hr { display: grid; grid-template-columns: 46px 10px minmax(0, 1fr); gap: 6px; align-items: center; padding: 2px 0; font-size: 12.5px; }
+  .hr .k { color: var(--ad-faint); font-size: 12px; }
+  .hr .v { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hr.warn .v { color: var(--ad-draft); font-weight: 600; }
+  .hr.crit .v { color: var(--ad-crit); font-weight: 600; }
+
+  .fc-f { display: flex; align-items: center; gap: 4px; padding: 5px 8px 5px 14px; border-top: 1px solid var(--ad-line); }
+  .fc-f .pub { display: inline-flex; align-items: center; gap: 8px; margin-right: auto; font-size: 12px; color: var(--ad-muted); font-weight: 550; }
+  .fc.away .fc-b { opacity: .55; }
+  /* Grow with the window on big screens, tighten on short ones */
+  .n { font-size: clamp(24px, 3.4vh, 40px); }
+  .tn { font-size: clamp(16px, 2.1vh, 24px); }
+  @media (max-height: 640px) { .deck { gap: 3px; padding-block: 6px; } .deck .sep { display: none; } .health { padding-block: 6px; } .hr { padding: 1px 0; } }
+
+  /* Event log: the 4th slot with 3 fields, a drawer with 4 */
+  .logbox { display: flex; flex-direction: column; border: 1px solid var(--ad-line); border-radius: 10px; background: var(--ad-surface); min-height: 0; overflow: hidden; }
+  .log-h { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 14px; border-bottom: 1px solid var(--ad-line); }
+  .log-h b { font-weight: 650; }
+  .seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--ad-hover); }
+  .seg button { border: 0; background: none; height: 24px; padding: 0 9px; border-radius: 6px; font-size: 12px; font-weight: 600; color: var(--ad-muted); cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--ad-surface); color: var(--ad-text); box-shadow: 0 1px 2px rgb(20 20 16 / 0.12); }
+  .log { margin: 0; padding: 0; list-style: none; font-size: 12.5px; overflow: auto; min-height: 0; }
+  .log li { display: grid; grid-template-columns: 58px 16px 12px minmax(0, 1fr); gap: 8px; align-items: center; padding: 5px 14px; border-top: 1px solid var(--ad-line); }
+  .log li:first-child { border-top: 0; }
+  .log time { color: var(--ad-faint); font-size: 12px; }
+  .log .f { font-weight: 650; }
+  .log .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .log .t.w { color: var(--ad-draft); } .log .t.c { color: var(--ad-crit); }
+  .log .by { color: var(--ad-faint); }
+
+  /* Drawers float over the cards */
+  .drawer { position: absolute; top: 52px; right: 0; bottom: 0; z-index: 3; width: 400px; border-left: 1px solid var(--ad-line); background: var(--ad-surface); box-shadow: var(--pop); display: flex; flex-direction: column; overflow: auto; }
+  .insp-h { display: flex; align-items: flex-start; gap: 10px; padding: 14px 10px 12px 16px; border-bottom: 1px solid var(--ad-line); }
+  .insp-h h3 { margin: 0; font-size: 14px; font-weight: 650; }
+  .insp-h p { margin: 2px 0 0; color: var(--ad-muted); font-size: 12px; }
+  .grp-b { padding: 12px 16px 14px; border-bottom: 1px solid var(--ad-line); display: grid; gap: 8px; }
+  .grp-b h4 { margin: 0; display: flex; justify-content: space-between; font-size: 12px; font-weight: 650; }
+  .grp-b h4 span { color: var(--ad-faint); font-weight: 500; }
+  .callout { display: grid; gap: 2px; padding: 9px 12px; border-radius: 8px; background: var(--ad-draft-soft); color: var(--ad-draft); font-size: 12.5px; }
+  .callout b { font-weight: 650; }
+  .callout p { margin: 0; color: var(--ad-text); }
+  .opt { display: grid; grid-template-columns: 26px 1fr auto; align-items: center; gap: 8px; min-height: 34px; padding: 4px 8px; border: 1px solid var(--ad-line); border-radius: 7px; font-size: 12.5px; cursor: pointer; }
+  .opt:hover { background: var(--ad-hover); }
+  .opt.on { background: var(--ad-accent-soft); border-color: var(--ad-accent); color: var(--ad-accent-ink); }
+  .opt b { font-weight: 600; }
+  .opt small { color: var(--ad-faint); font-size: 11.5px; }
+  .opt.on small { color: inherit; }
+  .opt.radio { grid-template-columns: 16px 1fr; }
+  .opt .r { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--ad-faint); }
+  .opt.on .r { box-shadow: inset 0 0 0 4px var(--ad-accent); }
+  .mini-logo { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: var(--ad-field); border: 1px solid var(--ad-line); font-size: 11.5px; font-weight: 700; color: var(--ad-muted); }
+  .hint { color: var(--ad-faint); font-size: 12px; margin: 0; }
+  .input { display: flex; align-items: center; height: 30px; padding: 0 9px; border: 1px solid var(--ad-line); border-radius: 7px; background: var(--ad-field); font-size: 13px; }
+  .watch label { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--ad-line); font-size: 12.5px; cursor: pointer; }
+  .watch label:first-child { border-top: 0; }
+  .watch label b { display: block; font-weight: 600; }
+  .watch label small { display: block; color: var(--ad-faint); font-size: 12px; }
+  .watch .now { display: inline-flex; align-items: center; gap: 5px; color: var(--ad-faint); font-size: 12px; margin-left: 6px; font-weight: 500; }
+
+  /* Empty */
+  .empty-wrap { padding: 20px; }
+  .empty { display: grid; justify-items: start; gap: 10px; max-width: 620px; padding: 22px 24px; border: 1px dashed var(--ad-line-strong); border-radius: 10px; background: var(--ad-surface); }
+  .empty h2 { margin: 0; font-size: 14px; font-weight: 650; }
+  .empty ol { margin: 0; padding-left: 18px; display: grid; gap: 6px; color: var(--ad-muted); }
+  .empty ol b { color: var(--ad-text); font-weight: 600; }
+
+  /* Sound */
+  .snd { position: relative; }
+  .snd-pop { position: absolute; top: 40px; right: 0; z-index: 4; width: 330px; padding: 12px 14px; border: 1px solid var(--ad-line); border-radius: 10px; background: var(--ad-surface); box-shadow: var(--pop); display: grid; gap: 10px; white-space: normal; font-size: 12.5px; }
+  .snd-pop b { font-weight: 650; }
+  .snd-pop small { color: var(--ad-faint); font-size: 12px; }
+
+  /* Full-width deck: both pairs the same size, with logos; watch status moves to the footer */
+  .fc-b { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 10px 14px 12px; }
+  .pr { display: grid; gap: 3px; }
+  .pr-h { display: flex; align-items: center; gap: 6px; color: var(--ad-faint); font-size: 11.5px; font-weight: 550; white-space: nowrap; }
+  .pr-h b { color: var(--ad-text); font-weight: 650; }
+  .pr-h .clk { font-size: 12.5px; margin-left: auto; }
+  .pr .score { grid-template-columns: minmax(0, 1fr) 76px minmax(0, 1fr); }
+  .side-t { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .side-t.r { flex-direction: row-reverse; text-align: right; }
+  .logo { flex: none; display: grid; place-items: center; width: clamp(28px, 4vh, 40px); height: clamp(28px, 4vh, 40px); border-radius: 7px; background: var(--ad-field); border: 1px solid var(--ad-line); font-size: 11.5px; font-weight: 800; color: #fff; }
+  .logo.none { border-style: dashed; background: none; }
+  .pr.waiting .n { color: var(--ad-muted); }
+  .nx { margin-left: auto; color: var(--ad-muted); font-weight: 550; overflow: hidden; text-overflow: ellipsis; } .nx b { color: var(--ad-text); }
+  .vs { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 14px; max-width: 520px; width: 100%; margin: 0 auto; }
+  .vs .t { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
+  .vs .t.r { justify-content: flex-start; }
+  .vs .tn { font-size: clamp(16px, 2.3vh, 20px); }
+  .vs .n { font-size: clamp(24px, 3.4vh, 32px); font-variant-numeric: tabular-nums; min-width: 72px; text-align: center; }
+  .pr-h, .strip { max-width: 520px; width: 100%; margin-inline: auto; box-sizing: border-box; }
+  .strip { justify-content: center; }
+  .strip .nx { margin-left: 0; }
+  .sb .row { display: grid; grid-template-columns: auto minmax(0, 1fr) 56px; align-items: center; gap: 10px; }
+  .sb .tn { font-size: clamp(16px, 2.3vh, 20px); }
+  .sb .n { text-align: right; font-size: clamp(22px, 3.2vh, 30px); font-variant-numeric: tabular-nums; }
+  .strip { display: flex; align-items: center; gap: 12px; padding: 6px 10px; border: 1px solid var(--ad-line); border-radius: 8px; background: var(--ad-field); font-size: 12.5px; white-space: nowrap; min-width: 0; }
+  .st-h { display: inline-flex; align-items: center; gap: 5px; color: var(--ad-muted); font-weight: 550; flex: none; }
+  .st-t { display: inline-flex; align-items: center; gap: 6px; min-width: 0; flex: none; }
+  .st-t .tn { font-size: 13px; font-weight: 600; }
+  .st-t b { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .logo.xs { width: 22px; height: 22px; border-radius: 5px; font-size: 11.5px; }
+  .strip .nx { min-width: 0; }
+  .pr.none { color: var(--ad-faint); font-size: 12.5px; }
+  .fc-b .line { padding-top: 6px; border-top: 1px dashed var(--ad-line); }
+  .wd { display: inline-flex; flex-wrap: wrap; gap: 2px 10px; margin-right: auto; font-size: 12px; color: var(--ad-muted); font-weight: 550; min-width: 0; }
+  .wd span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .wd .warn { color: var(--ad-draft); font-weight: 650; } .wd .crit { color: var(--ad-crit); font-weight: 650; }
+  .fc.away .fc-b { opacity: .55; }
+  @media (max-height: 640px) { .fc-b { gap: 4px; padding-block: 6px; } .fc-b .line { padding-top: 3px; } }
+
+  /* Field operator's Operations */
+  .ops { display: block; height: auto; }
+  .ops-body { padding: 16px 20px; display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
+  .surface { border: 1px solid var(--ad-line); border-radius: 10px; background: var(--ad-surface); }
+  .s-h { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--ad-line); }
+  .s-h b { font-weight: 650; }
+  .ph { padding: 14px; display: grid; gap: 10px; }
+  .ph i { display: block; height: 10px; border-radius: 4px; background: var(--ad-hover); }
+  .toasts { position: absolute; right: 20px; bottom: 20px; display: grid; gap: 8px; }
+  .toast { display: flex; align-items: flex-start; gap: 10px; width: 340px; padding: 11px 12px; border: 1px solid var(--ad-line); border-radius: 10px; background: var(--ad-surface); box-shadow: var(--pop); font-size: 12.5px; }
+  .toast b { font-weight: 650; }
+  .toast p { margin: 2px 0 0; color: var(--ad-muted); }
+  .pop { position: absolute; top: 46px; right: 16px; z-index: 3; width: 320px; padding: 12px 14px; border: 1px solid var(--ad-line); border-radius: 10px; background: var(--ad-surface); box-shadow: var(--pop); font-size: 12.5px; display: grid; gap: 6px; white-space: normal; }
+  .pop b { font-weight: 650; }
+  .pop dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 2px 0 0; }
+  .pop dt { color: var(--ad-faint); } .pop dd { margin: 0; }
+  /* Text hierarchy on field cards, read in this order:
+     1 score and team names · 2 field name and problem · 3 game state (clock, playing, late) · 4 context (played, contact, waiting strip, watch dots) */
+  .vs .n { font-size: clamp(26px, 3.6vh, 34px); font-weight: 750; }
+  .vs .tn { font-size: clamp(17px, 2.4vh, 20px); font-weight: 650; }
+  .fc-h h2 { font-size: 22px; font-weight: 750; letter-spacing: -.015em; line-height: 1.1; }
+  .prob { font-size: 13px; } .prob b { font-weight: 650; }
+  .pr-h { font-size: 12.5px; color: var(--ad-muted); font-weight: 500; }
+  .pr-h b { font-weight: 650; }
+  .pr-h .clk { font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--ad-text); }
+  .pr-h .clk.run { color: var(--ad-ok); }
+  .fc-h .played, .fc-h .contact { font-size: 12px; color: var(--ad-muted); }
+  .fc-h .contact b { font-weight: 550; }
+  .strip { font-size: 12px; color: var(--ad-muted); }
+  .st-h { font-weight: 500; }
+  .st-t .tn { font-size: 12.5px; font-weight: 550; color: var(--ad-text); }
+  .st-t b { font-size: 13px; font-weight: 700; color: var(--ad-text); }
+  .strip .nx, .wd { font-size: 12px; font-weight: 500; }
+  .strip .nx b { font-weight: 600; }
+  /* Spacing on one scale (8 / 12 / 16): every card edge is 16px in, sections inside a card are 12px apart */
+  .cards { padding: 16px 20px; gap: 16px; }
+  .cards { justify-content: center; }
+  .fc-h { padding: 12px 16px; gap: 8px; }
+  .prob { padding: 8px 16px; gap: 8px; }
+  .fc-b { padding: 16px; gap: 12px; }
+  .pr { gap: 8px; }
+  .strip { padding: 8px 12px; gap: 12px; }
+  .fc-f { padding: 8px 16px; gap: 8px; }
+  .nextl { max-width: 520px; width: 100%; margin: -4px auto 0; text-align: center; box-sizing: border-box; font-size: 12px; color: var(--ad-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nextl .nx { margin: 0; } .nextl b { color: var(--ad-text); font-weight: 600; }
+  /* Only the score line is centred; everything else starts at the card's 16px edge, spare height goes below */
+  .fc-b { justify-content: flex-start; }
+  .pr-h, .strip, .nextl { max-width: none; margin-inline: 0; }
+  .strip { justify-content: flex-start; }
+  .nextl { text-align: left; margin-top: -4px; }
+  /* Tablet name under each team: what the PBResults tablet actually sent */
+  .vs .nm { display: grid; min-width: 0; line-height: 1.15; }
+  .vs .t:not(.r) .nm { text-align: right; }
+  .tab { font-size: 11.5px; font-weight: 500; color: var(--ad-muted); letter-spacing: .02em; white-space: nowrap; }
+  .tab.warn { color: var(--ad-draft); font-weight: 600; letter-spacing: 0; }
+  /* Laptop screens: same 16px sides, vertical steps drop one size (16 to 12, 12 to 8) */
+  @media (max-height: 820px) {
+    .cards { padding-block: 12px; gap: 12px; }
+    .fc-h { padding-block: 8px; }
+    .prob { padding-block: 6px; }
+    .fc-b { padding-block: 12px; gap: 8px; }
+    .pr { gap: 4px; }
+    .strip { padding-block: 6px; }
+    .fc-f { padding-block: 6px; }
+  }
+  /* Very short windows (under 640px): one more step down, sides unchanged */
+  @media (max-height: 640px) {
+    .cards { padding-block: 8px; gap: 8px; }
+    .fc-h { padding-block: 6px; }
+    .fc-b { padding-block: 8px; gap: 6px; }
+  }
+  /* Card body: Playing line at the top, score centred in the free space, deck strip and Next at the bottom */
+  .fc-b { padding: 16px 16px 16px; gap: 0; }
+  .pr { flex: 1; display: flex; flex-direction: column; gap: 0; }
+  .pr .vs { flex: 1; align-content: center; padding-block: clamp(4px, calc(4vh - 24px), 20px); }
+  .strip { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 14px; padding: 8px 14px; }
+  .st-l { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+  .st-t { justify-content: flex-end; }
+  .st-t.r { justify-content: flex-start; }
+  .st-c { display: grid; justify-items: center; line-height: 1.15; }
+  .st-c b { font-size: 15px; font-weight: 700; color: var(--ad-text); font-variant-numeric: tabular-nums; }
+  .st-c small { font-size: 11.5px; color: var(--ad-muted); font-variant-numeric: tabular-nums; }
+  .nextl { margin-top: 10px; }
+  @media (max-height: 820px) { .strip { padding-block: 6px; } .nextl { margin-top: 6px; } }
+  @media (max-height: 820px) { .fc-b { padding-block: 8px; } .strip { padding-block: 4px; } .nextl { margin-top: 4px; } }
+</style>
+</head>
+<body>
+
+<div class="mk" role="group" aria-label="Mockup controls">
+  <b>Fields · no-scroll mockup (Feature 8)</b>
+  <div class="grp" id="scenarios">
+    <button data-s="four">4 fields</button>
+    <button data-s="three">3 fields</button>
+    <button data-s="fixing">Field B open</button>
+    <button data-s="watch">Field C settings</button>
+    <button data-s="logd">Event log (4 fields)</button>
+    <button data-s="empty">No field laptops</button>
+    <button data-s="operator">Field operator</button>
+  </div>
+  <button class="sim" id="simulate">▶ Simulate: vMix loses Field C</button>
+  <div class="grp" id="themes">
+    <button data-theme="light" aria-pressed="true">Light</button>
+    <button data-theme="dark" aria-pressed="false">Dark</button>
+  </div>
+  <span class="legend"><i></i>new</span>
+  <p id="story"></p>
+</div>
+
+<!-- ============ MASTER ============ -->
+<div class="app" data-view="four three fixing watch logd empty">
+  <aside class="side">
+    <div class="brand"><span>PB</span>PBResults Scoreboard</div>
+    <nav class="nav">
+      <a href="#">Operations</a>
+      <a class="on is-new" href="#">Fields <span class="badge" id="nav-badge" data-view="four three fixing watch logd" title="Fields needing attention">2</span><small data-view="empty">0</small></a>
+      <a href="#">Matches <small>4</small></a>
+      <a href="#">Themes <small>13</small></a>
+      <a href="#">Teams <small>27</small></a>
+      <a href="#">Assets <small>36</small></a>
+      <a href="#">Settings</a>
+    </nav>
+    <div class="grow"></div>
+    <div class="livebox">
+      <div class="lrow"><span class="k">Feed</span><i class="dot live"></i><span>Live · just now</span></div>
+      <div class="lrow"><span class="k">On air</span><i class="dot tally"></i><span>MBPJ Impact v4</span></div>
+      <div class="lrow is-new"><span class="k">Fields</span><i class="dot warn" id="side-dot"></i><span id="side-fields">2 need a look</span></div>
+    </div>
+  </aside>
+
+  <main>
+    <div class="toolbar">
+      <h1>Fields <small id="fcount">4</small></h1>
+      <span class="chip">MPL crew · master</span>
+      <span class="grow"></span>
+      <span class="meta" data-view="empty">Field laptops find this one at <code>192.168.1.20:3000</code></span>
+      <button class="btn sm is-new" id="log-btn" data-view="four fixing watch logd"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Event log <span class="chip warn sm">3</span></button>
+      <span class="now-clock">11:04</span>
+      <span class="snd is-new">
+        <button class="btn sm" id="snd-btn" aria-pressed="false" aria-expanded="false" title="Alert sounds">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>
+          <span id="snd-label">Sound on</span>
+        </button>
+        <div class="snd-pop" id="snd-pop" hidden>
+          <b>Alert sounds on this laptop</b>
+          <small>Urgent: a chime every 30 s until someone opens that field. Needs a look: one soft tone. Nothing plays when a problem clears. Only what each field watches can alert.</small>
+          <div style="display:flex;gap:6px"><button class="btn sm" id="snd-test">Play test sound</button><button class="btn sm ghost" id="snd-mute">Mute for 10 min</button></div>
+        </div>
+      </span>
+    </div>
+
+    <!-- Day line -->
+    <div class="dayline is-new" data-view="four three fixing watch logd">
+      <span class="it"><span class="k">Day 1</span><b>19 of 40</b> played <span class="prog" title="A 6/10 · B 5/10 · C 6/10 · D 2/10"><i style="width:15%"></i><i class="f2" style="width:12.5%"></i><i class="f3" style="width:15%"></i><i class="f3" style="width:5%"></i></span></span>
+      <span class="it warn">2 late: B +14 · D +22 min</span>
+      <span class="it"><span class="k">On malaysiapb.com</span><b>17 of 19</b> results</span>
+      <span class="it"><span class="k">Ends</span><b>~17:40</b> <span class="faint">(plan 17:20)</span></span>
+    </div>
+    <div data-view="empty"></div>
+
+    <div class="empty-wrap" data-view="empty">
+      <div class="empty">
+        <h2>No field laptops connected yet</h2>
+        <p class="faint" style="margin:0">Field laptops connect to this one by themselves when they are on the same network. Each needs:</p>
+        <ol>
+          <li><b>A follower key of MPL crew</b> pasted on Maintenance → Crew sync (done once, with internet).</li>
+          <li><b>The same Wi-Fi or LAN</b> as this laptop.</li>
+          <li>If it doesn't appear after a few seconds, type <code>192.168.1.20:3000</code> under <b>Master address</b> on that laptop's Crew sync.</li>
+        </ol>
+      </div>
+    </div>
+
+    <div class="cards is-new" data-view="four three fixing watch logd">
+
+      <!-- Field A -->
+      <section class="fc">
+        <div class="fc-h"><h2>Field A</h2><span class="chip ok">All good</span><span class="played">6/10 played</span><span class="grow"></span><span class="contact">This laptop · <b>Rizal</b></span></div>
+        <div class="fc-b">
+          <div class="pr">
+            <div class="pr-h"><i class="dot live"></i><b>Playing</b> · Game 2.1 · set 2 of 3<span class="clk run">04:12</span><span class="chip ok sm">on time</span></div>
+            <div class="vs"><span class="t"><span class="logo" style="background:#1f6f5c">KD</span><span class="nm"><span class="tn">Kuda</span><small class="tab" title="Name the tablet sent">KUDA KL</small></span></span><span class="n">3 – 2</span><span class="t r"><span class="nm"><span class="tn">Vipers</span><small class="tab" title="Name the tablet sent">VIPERSKL</small></span><span class="logo" style="background:#7a2bb3">VP</span></span></div>
+          </div>
+          <div class="strip"><span class="st-l"><span class="st-h"><i class="dot off"></i>Waiting · 2.2</span><span class="st-t"><span class="logo xs" style="background:#c2410c">RS</span><span class="tn">Rising Sun</span></span></span><span class="st-c"><b>1 – 1</b><small>Break 01:20</small></span><span class="st-t r"><span class="tn">Tigers</span><span class="logo xs" style="background:#a16207">TG</span></span></div>
+          <div class="nextl"><span class="nx">Next <b>2.3</b> 11:10 · Blaze v Eagles</span></div>
+        </div>
+        <div class="fc-f"><span class="wd"><span><i class="dot ok"></i>Feed</span><span><i class="dot ok"></i>vMix</span><span><i class="dot ok"></i>Pit TV</span><span><i class="dot ok"></i>Site</span></span><button class="btn sm">Open Operations</button></div>
+      </section>
+
+      <!-- Field B -->
+      <section class="fc t-warn" id="fcB">
+        <div class="fc-h"><h2>Field B</h2><span class="chip warn">Needs a look</span><span class="played">5/10 played</span><span class="grow"></span><span class="contact"><b>Ahmad</b> · radio ch 3</span></div>
+        <div class="prob is-new"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 2 21h20L12 3z"/><path d="M12 10v5M12 18v.5"/></svg><span class="txt"><b>SHARKSMY not linked</b> · <span class="step">probably Sharks Malaysia</span></span><button class="btn sm">Link</button><span class="more">+1</span></div>
+        <div class="fc-b">
+          <div class="pr">
+            <div class="pr-h"><i class="dot live"></i><b>Playing</b> · Game 1.4<span class="clk">Break 00:48</span><span class="chip warn sm">14 min late</span></div>
+            <div class="vs"><span class="t"><span class="logo none"></span><span class="nm"><span class="tn unlinked">SHARKSMY</span><small class="tab warn">not linked</small></span></span><span class="n">0 – 1</span><span class="t r"><span class="nm"><span class="tn">Project</span><small class="tab" title="Name the tablet sent">PROJECT</small></span><span class="logo" style="background:#1d4ed8">PR</span></span></div>
+          </div>
+          <div class="strip"><span class="st-l"><span class="st-h"><i class="dot off"></i>Waiting · 1.3</span><span class="st-t"><span class="logo xs" style="background:#b91c1c">BL</span><span class="tn">Blaze</span></span></span><span class="st-c"><b>2 – 0</b><small>Break 00:35</small></span><span class="st-t r"><span class="tn">Nomads</span><span class="logo xs" style="background:#4d7c0f">NM</span></span></div>
+          <div class="nextl"><span class="nx">Next <b>1.5</b> 10:50 · Kuda v Rising Sun</span></div>
+        </div>
+        <div class="fc-f"><span class="wd"><span><i class="dot ok"></i>Feed</span><span class="warn"><i class="dot warn"></i>Names</span><span class="warn"><i class="dot warn"></i>Site</span><span><i class="dot ok"></i>LAN</span></span><button class="btn sm">Link names</button><button class="btn sm">Pick game</button><button class="btn sm ghost">Details</button></div>
+      </section>
+
+      <!-- Field C -->
+      <section class="fc" id="fcC">
+        <div class="fc-h"><h2>Field C</h2><span class="chip ok" id="c-chip">All good</span><span class="played">6/10 played</span><span class="grow"></span><span class="contact"><b>Farah</b> · radio ch 4</span></div>
+        <div class="prob crit" id="c-prob" hidden><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg><span class="txt"><b>vMix lost the scoreboard</b> · <span class="step">call Farah: reload the vMix browser source</span></span></div>
+        <div class="fc-b">
+          <div class="pr">
+            <div class="pr-h"><i class="dot live"></i><b>Playing</b> · Game 1.6 · manual<span class="clk run">01:37</span><span class="chip ok sm">2 min late</span></div>
+            <div class="vs"><span class="t"><span class="logo" style="background:#0f766e">WR</span><span class="nm"><span class="tn">Warriors</span><small class="tab" title="Name the tablet sent">WARRIORS</small></span></span><span class="n">5 – 4</span><span class="t r"><span class="nm"><span class="tn">Orang Utan</span><small class="tab" title="Name the tablet sent">ORANGUTN</small></span><span class="logo" style="background:#c2410c">OR</span></span></div>
+          </div>
+          <div class="strip"><span class="st-l"><span class="st-h"><i class="dot off"></i>Waiting · 1.7</span><span class="st-t"><span class="logo xs" style="background:#854d0e">JG</span><span class="tn">Jaguars</span></span></span><span class="st-c"><b>–</b><small>Not started</small></span><span class="st-t r"><span class="tn">Nomads</span><span class="logo xs" style="background:#4d7c0f">NM</span></span></div>
+          <div class="nextl"><span class="nx">Next <b>1.8</b> 11:30 · Eagles v Blaze</span></div>
+        </div>
+        <div class="fc-f"><span class="wd"><span><i class="dot ok"></i>Feed</span><span id="c-vmix"><i class="dot ok"></i>vMix</span><span><i class="dot ok"></i>Relay</span></span><button class="btn sm">Link names</button><button class="btn sm">Pick game</button><button class="btn sm ghost">Details</button></div>
+      </section>
+
+      <!-- Field D (4-field layouts) -->
+      <section class="fc away t-warn" data-view="four fixing watch logd">
+        <div class="fc-h"><h2>Field D</h2><span class="chip warn"><i class="dot off"></i>Out of reach</span><span class="played">2/10 played</span><span class="grow"></span><span class="contact"><b>Wei Ling</b> · radio ch 5</span></div>
+        <div class="prob"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5v.5"/></svg><span class="txt"><b>Not heard for 40 s</b> · <span class="step">Wi-Fi was weak; ask Wei Ling if the laptop moved</span></span></div>
+        <div class="fc-b">
+          <div class="pr">
+            <div class="pr-h"><i class="dot off"></i><b>As of 11:02</b> · Game 1.2<span class="clk">03:05</span><span class="chip warn sm">22 min late</span></div>
+            <div class="vs"><span class="t"><span class="logo" style="background:#854d0e">JG</span><span class="nm"><span class="tn">Jaguars</span><small class="tab" title="Name the tablet sent">JAGUARS</small></span></span><span class="n">2 – 2</span><span class="t r"><span class="nm"><span class="tn">Eagles</span><small class="tab" title="Name the tablet sent">EAGLESJB</small></span><span class="logo" style="background:#475569">EG</span></span></div>
+          </div>
+          <div class="strip"><span class="st-l"><span class="st-h"><i class="dot off"></i>Waiting · 1.1</span><span class="st-t"><span class="logo xs" style="background:#a16207">TG</span><span class="tn">Tigers</span></span></span><span class="st-c"><b>0 – 1</b><small>As of 11:02</small></span><span class="st-t r"><span class="tn">Project</span><span class="logo xs" style="background:#1d4ed8">PR</span></span></div>
+          <div class="nextl"><span class="nx">Next <b>1.3</b> 10:40 · Vipers v Blaze</span></div>
+        </div>
+        <div class="fc-f"><span class="wd"><span class="warn"><i class="dot warn"></i>Out of reach</span><span><i class="dot off"></i>Feed</span><span><i class="dot off"></i>vMix</span></span><button class="btn sm" disabled>Link names</button><button class="btn sm" disabled>Pick game</button><button class="btn sm ghost">Details</button></div>
+      </section>
+
+      <!-- Event log in the 4th slot (3 fields) -->
+      <section class="logbox is-new" data-view="three">
+        <div class="log-h"><b>Event log</b><span class="grow"></span><div class="seg logseg"><button aria-pressed="true">Problems &amp; results</button><button aria-pressed="false">Everything</button></div></div>
+        <ul class="log log-list"></ul>
+      </section>
+    </div>
+
+    <!-- Drawer: event log (4 fields) -->
+    <aside class="drawer is-new" data-view="logd">
+      <div class="insp-h"><div class="grow"><h3>Event log</h3><p>Every field, newest first</p></div><button class="ibtn" title="Close"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+      <div style="padding:8px 16px;border-bottom:1px solid var(--ad-line)"><div class="seg logseg"><button aria-pressed="true">Problems &amp; results</button><button aria-pressed="false">Everything</button><button aria-pressed="false">A</button><button aria-pressed="false">B</button><button aria-pressed="false">C</button><button aria-pressed="false">D</button></div></div>
+      <ul class="log log-list"></ul>
+    </aside>
+
+    <!-- Drawer: Field B -->
+    <aside class="drawer is-new" data-view="fixing">
+      <div class="insp-h">
+        <div class="grow"><h3>Field B</h3><p>Game 1.4 · SHARKSMY 0–1 Project · break 00:48 · Ahmad, radio ch 3</p></div>
+        <button class="ibtn" title="Close"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+      <div class="grp-b">
+        <div class="callout"><b>SHARKSMY not linked · 2 min</b><p>On air as typed, without a logo.</p></div>
+        <div class="opt on"><span class="mini-logo">SM</span><span><b>Sharks Malaysia</b> <small>· starts with SHARKSMY</small></span><span class="chip ok sm">best match</span></div>
+        <div class="opt"><span class="mini-logo">SK</span><span><b>Sharks KL</b></span><span></span></div>
+        <div style="display:flex;gap:6px"><button class="btn sm primary">Link to Sharks Malaysia</button><button class="btn sm ghost">Search teams…</button></div>
+      </div>
+      <div class="grp-b">
+        <div class="callout"><b>2 results not on malaysiapb.com · 6 min</b><p>Field B has no internet. They send by themselves; ask Ahmad to check the hotspot if it lasts.</p></div>
+      </div>
+      <div class="grp-b">
+        <h4>Now playing <span>SHARKSMY v Project</span></h4>
+        <div class="opt radio on"><span class="r"></span><span><b>Game 1.4</b> <small>· 10:40 · auto pick</small></span></div>
+        <div class="opt radio"><span class="r"></span><span><b>Game 1.7</b> <small>· 11:20 · Semi 1</small></span></div>
+      </div>
+      <div class="grp-b">
+        <h4>Field B, last 15 min</h4>
+        <ul class="log" style="margin:0 -16px">
+          <li><time>11:03:12</time><span class="f">B</span><i class="dot"></i><span class="t">Break started · 0–1</span></li>
+          <li><time>11:01:40</time><span class="f">B</span><i class="dot warn"></i><span class="t w">SHARKSMY not linked</span></li>
+          <li><time>10:57:20</time><span class="f">B</span><i class="dot warn"></i><span class="t w">malaysiapb.com not reachable</span></li>
+          <li><time>10:55:02</time><span class="f">B</span><i class="dot crit"></i><span class="t c">Feed stopped 9 s, then back</span></li>
+        </ul>
+      </div>
+    </aside>
+
+    <!-- Drawer: Field C settings -->
+    <aside class="drawer is-new" data-view="watch">
+      <div class="insp-h">
+        <div class="grow"><h3>Field C settings</h3><p>Saved on this laptop for Field C</p></div>
+        <button class="ibtn" title="Close"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+      <div class="grp-b">
+        <h4>Who to call</h4>
+        <div class="input">Farah · radio ch 4</div>
+      </div>
+      <div class="grp-b">
+        <h4>What to watch <span>Alerts only for these</span></h4>
+        <div class="watch">
+          <label><span><b>Laptop reachable</b><small>Out of reach for 15 s</small></span><button class="switch on"></button></label>
+          <label><span><b>Score feed</b><small>No update for 10 s during a match</small></span><button class="switch on"></button></label>
+          <label><span><b>Team names</b><small>A name on the deck not linked for 1 min</small></span><button class="switch on"></button></label>
+          <label><span><b>vMix overlay <span class="now"><i class="dot ok"></i>connected</span></b><small>vMix loses the scoreboard · urgent</small></span><button class="switch on"></button></label>
+          <label><span><b>Pit TV <span class="now"><i class="dot off"></i>none seen</span></b><small>The pit TV disconnects</small></span><button class="switch"></button></label>
+          <label><span><b>Website results <span class="now">not publishing</span></b><small>Results unsent for 5 min</small></span><button class="switch"></button></label>
+          <label><span><b>Running late</b><small>15 min past the game's printed time</small></span><button class="switch on"></button></label>
+        </div>
+        <div><button class="btn sm ghost">Use these for every field</button></div>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<!-- ============ FIELD LAPTOP: Operations ============ -->
+<div class="app ops" data-view="operator">
+  <div style="display:grid;grid-template-columns:232px minmax(0,1fr);min-height:640px">
+  <aside class="side">
+    <div class="brand"><span>PB</span>PBResults Scoreboard</div>
+    <nav class="nav">
+      <a class="on" href="#">Operations</a>
+      <a href="#">Matches <small>4</small></a>
+      <a href="#">Themes <small>13</small></a>
+      <a href="#">Teams <small>27</small></a>
+      <a href="#">Settings</a>
+    </nav>
+    <div class="grow"></div>
+    <div class="livebox">
+      <div class="lrow"><span class="k">Feed</span><i class="dot live"></i><span>Live · just now</span></div>
+      <div class="lrow"><span class="k">On air</span><i class="dot tally"></i><span>MBPJ Impact v4</span></div>
+      <div class="lrow is-new"><span class="k">Master</span><i class="dot live"></i><span>Connected · LAN</span></div>
+    </div>
+  </aside>
+  <div style="position:relative">
+    <div class="toolbar" style="position:relative;height:52px">
+      <h1>Operations</h1>
+      <span class="chip ok"><i class="dot live"></i>Feed live</span>
+      <span class="meta">Field B · Updated just now</span>
+      <span class="grow"></span>
+      <span class="chip is-new"><i class="dot live"></i>Master connected</span>
+      <span class="btn">Refresh now</span>
+      <span class="btn primary">On air</span>
+      <div class="pop is-new">
+        <b>MPL crew master is connected</b>
+        <dl><dt>Can</dt><dd>Link team names, pick the game, publishing on/off, restart the feed check</dd><dt>Can't</dt><dd>Score, clocks or anything on air</dd><dt>Sees</dt><dd>This laptop's score, schedule and health, and its recent events</dd></dl>
+        <span class="hint">Leave the crew on Maintenance → Crew sync to stop it.</span>
+      </div>
+    </div>
+    <div class="ops-body">
+      <div style="display:grid;gap:16px">
+        <section class="surface"><div class="s-h"><b>On air</b><span class="chip air"><i class="dot tally"></i>MBPJ Impact v4</span><span class="meta">Sharks Malaysia 0–1 Project · break 00:48</span></div><div class="ph"><i style="height:120px"></i></div></section>
+        <section class="surface"><div class="s-h"><b>Team names on air</b><span class="meta">Now playing: Field B · Game 1.4</span></div><div class="ph"><i></i><i style="width:70%"></i><i style="width:40%"></i></div></section>
+      </div>
+      <section class="surface"><div class="s-h"><b>Checks</b></div><div class="ph"><i></i><i style="width:60%"></i></div></section>
+    </div>
+    <div class="toasts">
+      <div class="toast is-new">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--ad-accent-ink);margin-top:1px"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>
+        <div><b>Master linked SHARKSMY to Sharks Malaysia</b><p>On air now as Sharks Malaysia.</p></div>
+      </div>
+    </div>
+  </div>
+  </div>
+</div>
+
+<script>
+  const stories = {
+    four: "Everything on one screen, no scrolling: a slim day line, then four field cards that share the window's height. Each card shows its one most urgent problem (+1 for more), now and the other pair, next game, and what it watches. The event log opens from the toolbar.",
+    three: "With three fields the event log takes the fourth slot, so nothing opens on top.",
+    fixing: "Details (or a problem's button) opens the field in a drawer over the cards, with every problem and its fix.",
+    watch: "Per-field settings: who to call, and what to watch.",
+    logd: "With four fields the event log is a drawer from the toolbar button; the number shows unread problems.",
+    empty: "No field laptop has connected yet.",
+    operator: "What the Field B operator sees: a Master connected chip and a toast for each master change."
+  };
+  const LOG = `
+    <li><time>11:02:31</time><span class="f">D</span><i class="dot warn"></i><span class="t w">Out of reach (Wi-Fi was 18%)</span></li>
+    <li><time>11:01:40</time><span class="f">B</span><i class="dot warn"></i><span class="t w">SHARKSMY not linked</span></li>
+    <li><time>11:00:05</time><span class="f">B</span><i class="dot ok"></i><span class="t">Blaze 3–1 Nomads <span class="by">· not sent, no internet</span></span></li>
+    <li><time>10:58:44</time><span class="f">A</span><i class="dot ok"></i><span class="t">Tigers 4–2 Eagles <span class="by">· on the site</span></span></li>
+    <li><time>10:55:02</time><span class="f">B</span><i class="dot crit"></i><span class="t c">Feed stopped 9 s, then back</span></li>
+    <li><time>10:51:10</time><span class="f">C</span><i class="dot ok"></i><span class="t">Tigers 3–3 Kuda <span class="by">· not publishing</span></span></li>`;
+  document.querySelectorAll(".log-list").forEach((ul) => ul.innerHTML = LOG);
+
+  let ctx = null, muted = false, repeat = null;
+  function tone(freqs, gap) {
+    if (muted) return;
+    ctx ||= new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === "suspended") ctx.resume();
+    freqs.forEach((f, i) => {
+      const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + i * gap;
+      o.type = "sine"; o.frequency.value = f;
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(0.22, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+      o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.5);
+    });
+  }
+  const urgent = () => tone([988, 784, 988, 784], 0.17);
+  const needsLook = () => tone([660, 880], 0.14);
+
+  const sndBtn = document.getElementById("snd-btn"), sndPop = document.getElementById("snd-pop");
+  const setPop = (open) => { sndPop.hidden = !open; sndBtn.setAttribute("aria-pressed", String(open)); sndBtn.setAttribute("aria-expanded", String(open)); };
+  sndBtn.onclick = (e) => { e.stopPropagation(); setPop(sndPop.hidden); };
+  document.addEventListener("click", (e) => { if (!sndPop.contains(e.target) && !sndBtn.contains(e.target)) setPop(false); });
+  document.getElementById("snd-test").onclick = () => { const m = muted; muted = false; urgent(); setTimeout(needsLook, 1200); muted = m; };
+  document.getElementById("snd-mute").onclick = () => {
+    muted = !muted;
+    document.getElementById("snd-label").textContent = muted ? "Muted · 10 min" : "Sound on";
+    document.getElementById("snd-mute").textContent = muted ? "Unmute" : "Mute for 10 min";
+  };
+  document.querySelectorAll(".watch .switch").forEach((s) => s.onclick = (e) => { e.preventDefault(); s.classList.toggle("on"); });
+  document.querySelectorAll(".logseg").forEach((seg) => seg.querySelectorAll("button").forEach((b) => b.onclick = () => seg.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)))));
+  document.getElementById("log-btn").onclick = () => setS("logd");
+
+  const sim = document.getElementById("simulate"), fcC = document.getElementById("fcC");
+  sim.onclick = () => {
+    if (fcC.classList.contains("t-crit")) return;
+    fcC.classList.add("t-crit");
+    document.getElementById("c-prob").hidden = false;
+    const v = document.getElementById("c-vmix"); v.className = "crit"; v.innerHTML = `<i class="dot crit"></i>vMix lost`;
+    const chip = document.getElementById("c-chip"); chip.className = "chip crit"; chip.textContent = "Urgent";
+    const badge = document.getElementById("nav-badge"); badge.textContent = "3"; badge.classList.add("crit");
+    document.getElementById("side-dot").className = "dot crit";
+    document.getElementById("side-fields").textContent = "1 urgent · 2 more";
+    document.querySelectorAll(".log-list").forEach((ul) => ul.insertAdjacentHTML("afterbegin", `<li><time>11:04:20</time><span class="f">C</span><i class="dot crit"></i><span class="t c">vMix lost the scoreboard</span></li>`));
+    sim.textContent = "Chime repeats every 30 s until someone opens Field C";
+    urgent(); repeat = setInterval(urgent, 30000);
+  };
+  fcC.onclick = () => {
+    if (!repeat) return;
+    clearInterval(repeat); repeat = null;
+    sim.textContent = "Field C opened: sound stopped; it stays red until vMix reconnects";
+  };
+
+  const setS = (s) => {
+    document.querySelectorAll("[data-view]").forEach((el) => el.hidden = !el.dataset.view.split(" ").includes(s));
+    document.querySelectorAll("#scenarios button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.s === s)));
+    document.getElementById("fcB").classList.toggle("sel", s === "fixing");
+    fcC.classList.toggle("sel", s === "watch");
+    document.getElementById("fcount").textContent = s === "three" ? "3" : "4";
+    document.getElementById("story").textContent = stories[s];
+  };
+  document.querySelectorAll("#scenarios button").forEach((b) => b.onclick = () => setS(b.dataset.s));
+  document.querySelectorAll("#themes button").forEach((b) => b.onclick = () => {
+    document.documentElement.dataset.adminTheme = b.dataset.theme;
+    document.querySelectorAll("#themes button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  });
+  const parts = location.hash.slice(1).split(",");
+  if (parts.includes("clean")) document.body.classList.add("clean");
+  if (parts.includes("dark")) document.querySelector(`#themes [data-theme=dark]`).click();
+  setS(stories[parts[0]] ? parts[0] : "four");
+  if (parts.includes("sim")) { muted = true; sim.click(); clearInterval(repeat); repeat = null; muted = false; }
+</script>
+</body>
+</html>
