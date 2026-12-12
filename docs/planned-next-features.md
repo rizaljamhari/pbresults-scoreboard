@@ -382,13 +382,36 @@ An event can run the scoreboard on several machines (for example one per field) 
 - **Follower UI:** synced sections (themes, teams, settings, match list setup) are locked on a follower by default, with a note that the master manages them. An override button in Settings unlocks them for that machine. Operations, scoring and results stay usable.
 - **Results:** each field already pushes its results to malaysiapb.com with its push key. The master reads them back from the site onto its own lists, so the master holds every field's results.
 
+### Detailed decisions (2026-12-13)
+
+**Crews and keys**
+- The site has **crews** (e.g. "MPL crew"), each with its own master key, follower keys and saved versions, so two crews at events on the same weekend never overwrite each other. "System-wide" above means per crew.
+- A machine joins by pasting a node key in Settings; the site tells it the crew name and its role. No key: the machine works alone, as today.
+- Failover: a site admin revokes the old master key and creates a new one for another laptop, which pulls the latest version first and then becomes the master. One master per crew at a time.
+
+**Master to followers**
+- The master uploads with a **Push to nodes** button, showing when it last pushed. Nothing uploads by itself.
+- Each push is one full snapshot (backup v2 minus per-machine values); logos and asset files are uploaded and downloaded only when their SHA-256 is new.
+- The site keeps the last **5** versions, readable only with a node key of that crew. A site admin can make an older version the latest again (rollback).
+- **Pull from master** downloads everything with progress (the first pull is large: do it before the event, on good internet), then shows a preview. Applying is blocked while a match clock runs and allowed in a break or with no match on; a **Force** option applies anyway.
+
+**What a pull does on a follower**
+- Replaces teams, themes, assets, settings and match lists with the master's, taking a local backup first when the follower has local changes.
+- Keeps results the master's copy lacks (by `matchId`), lists that exist only on that machine and hold results (marked "only on this machine"; empty ones are removed), and tablet names the operator linked to teams (added to the master's teams).
+- Never touches per-machine values.
+- Settings unlocked on a follower stay unlocked until the next pull, which replaces those edits and locks again. Linking a tablet name to a team is allowed while locked.
+
+**Results back to the master**
+- **Get results from malaysiapb.com** on Matches reads each event's results with that list's push key (push keys gain read access to their own event's results; with fields, a field's key reads every field's results). Each result lands on its game by `gameId`, else as a new game under its field.
+
+**Not in the first version:** tablet names linked on a follower are not sent up to the master; no automatic sync in either direction.
+
+**Site side:** crews, node keys, the snapshot upload and download with hashed files, the version list with rollback, and reading results with a push key. Mockup first.
+
 ### Points to settle in the technical design
 
-- A follower's pull must not drop results it recorded that the master has not picked up yet: keep local results whose `matchId` the master's copy lacks.
-- The unit of transfer: probably backup v2 minus the per-machine values, with logo and asset files deduplicated by SHA-256 so a pull downloads only what changed.
-- Storage and size limits on the site, and who can read the uploaded data.
+- Size limits and storage on the site (R2 for files by hash).
 - Without internet, every node keeps working on its last copy.
-- The site side needs an approved mockup (node keys admin, upload history) before it is built.
 
 ## Suggested delivery sequence
 
