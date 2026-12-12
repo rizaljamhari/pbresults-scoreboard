@@ -445,8 +445,21 @@ The crew master laptop shows every field laptop of its crew on one page (deck, s
 - A field laptop that drops off turns grey on the master with "last seen 40 s ago" and keeps its last deck and score. Its actions are disabled and nothing is queued. It reconnects by itself when it hears the master again.
 
 **Overview page**
-- A **Fields** page in the master's admin nav, shown only on a crew master. One tile per field laptop, titled by its field (else its node name): deck, score, clock, Now playing game, feed and publishing status, tablet names not yet linked, and whether it is reached by LAN or relay. Actions open a side panel that reuses the Operations controls.
-- A mockup of the page is approved before it is built.
+- A **Fields** page in the master's admin nav, shown only on a crew master. Approved mockup: `docs/mockups/fields-overview.html`.
+- **Layout:** one card per field laptop, two per row, sized to their content and centred on wide screens. At most 3–4 fields are expected. The page never scrolls, down to a 1280×620 window; spacing tightens with window height instead.
+- **A card, top to bottom:**
+  - Header: the field name (large), a status chip (All good, Needs a look, Urgent, Out of reach), games played, and who to call.
+  - The top problem with its next step and a fix button, plus "+N" for more problems.
+  - The playing pair: logo, name and centred score, laid out left and right as on the scorebug, with the name the tablet sent in small text under each team. An unlinked team shows "not linked" instead.
+  - The other pair on the deck as a strip, with its score and break timer centred.
+  - The next scheduled game on its own line.
+  - Footer: one dot per watched item, and the actions (Link names, Pick game, Details).
+- **Changing a team:** clicking a team on a card, or the card's Teams button, opens the same team picker as Operations for both sides of the playing pair. It works whether the name is unlinked or was matched automatically, so a wrong match can be fixed; the tablet name under each team is how the master spots one. It uses the existing `/api/operations/resolve` route, including "always use this team for this tablet name".
+- **Who to call:** a free-text line per field (e.g. "Ahmad · radio ch 3"), typed on the master in the field's Details. It stays on the master.
+- **What to watch:** set per field in Details, since not every field streams. Watched items raise problems and alert sounds; unwatched ones show only in Details. A new field watches Feed, Laptop reachable and Team names; vMix overlay, Pit TV and Website results start off.
+- **Alert sounds:** generated in the browser, no sound file. Urgent problems (e.g. vMix lost the scoreboard) repeat every 30 s; needs-a-look problems play once. Opening the field silences its alarm until a new problem appears; the toolbar has a mute.
+- **Not tracked:** how late a field runs against the schedule, and an estimated end of day.
+- **Event log:** problems and results across all fields, in a drawer from the toolbar (or in the empty slot with three fields). Kept in the master's memory for the day only and cleared on restart.
 
 **Relay through malaysiapb.com (phase 2)**
 - Ships after LAN control, using the same messages.

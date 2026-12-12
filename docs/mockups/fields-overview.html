@@ -273,7 +273,7 @@
   .pop dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 2px 0 0; }
   .pop dt { color: var(--ad-faint); } .pop dd { margin: 0; }
   /* Text hierarchy on field cards, read in this order:
-     1 score and team names · 2 field name and problem · 3 game state (clock, playing, late) · 4 context (played, contact, waiting strip, watch dots) */
+     1 score and team names · 2 field name and problem · 3 game state (clock, playing) · 4 context (played, contact, waiting strip, watch dots) */
   .vs .n { font-size: clamp(26px, 3.6vh, 34px); font-weight: 750; }
   .vs .tn { font-size: clamp(17px, 2.4vh, 20px); font-weight: 650; }
   .fc-h h2 { font-size: 22px; font-weight: 750; letter-spacing: -.015em; line-height: 1.1; }
@@ -341,6 +341,16 @@
   .nextl { margin-top: 10px; }
   @media (max-height: 820px) { .strip { padding-block: 6px; } .nextl { margin-top: 6px; } }
   @media (max-height: 820px) { .fc-b { padding-block: 8px; } .strip { padding-block: 4px; } .nextl { margin-top: 4px; } }
+  /* Any team can be changed from the card, matched or not */
+  .vs .t { cursor: pointer; border-radius: 8px; padding: 2px 6px; margin: -2px -6px; }
+  .vs .t:hover { background: var(--ad-hover); }
+  .tside { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; }
+  .tside .logo { width: 36px; height: 36px; }
+  .tside b { display: block; font-size: 15px; font-weight: 650; }
+  .tside small { color: var(--ad-muted); font-size: 12px; }
+  .tsearch { padding: 7px 10px; border: 1px solid var(--ad-accent); border-radius: 7px; font-size: 12.5px; color: var(--ad-muted); }
+  .rem { display: flex; align-items: center; gap: 8px; font-size: 12.5px; cursor: pointer; }
+  .drawer .note { margin: 0; color: var(--ad-muted); font-size: 12px; }
 </style>
 </head>
 <body>
@@ -351,6 +361,7 @@
     <button data-s="four">4 fields</button>
     <button data-s="three">3 fields</button>
     <button data-s="fixing">Field B open</button>
+    <button data-s="teams">Field A teams</button>
     <button data-s="watch">Field C settings</button>
     <button data-s="logd">Event log (4 fields)</button>
     <button data-s="empty">No field laptops</button>
@@ -366,12 +377,12 @@
 </div>
 
 <!-- ============ MASTER ============ -->
-<div class="app" data-view="four three fixing watch logd empty">
+<div class="app" data-view="four three fixing watch logd teams empty">
   <aside class="side">
     <div class="brand"><span>PB</span>PBResults Scoreboard</div>
     <nav class="nav">
       <a href="#">Operations</a>
-      <a class="on is-new" href="#">Fields <span class="badge" id="nav-badge" data-view="four three fixing watch logd" title="Fields needing attention">2</span><small data-view="empty">0</small></a>
+      <a class="on is-new" href="#">Fields <span class="badge" id="nav-badge" data-view="four three fixing watch logd teams" title="Fields needing attention">2</span><small data-view="empty">0</small></a>
       <a href="#">Matches <small>4</small></a>
       <a href="#">Themes <small>13</small></a>
       <a href="#">Teams <small>27</small></a>
@@ -392,7 +403,7 @@
       <span class="chip">MPL crew · master</span>
       <span class="grow"></span>
       <span class="meta" data-view="empty">Field laptops find this one at <code>192.168.1.20:3000</code></span>
-      <button class="btn sm is-new" id="log-btn" data-view="four fixing watch logd"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Event log <span class="chip warn sm">3</span></button>
+      <button class="btn sm is-new" id="log-btn" data-view="four fixing watch logd teams"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Event log <span class="chip warn sm">3</span></button>
       <span class="now-clock">11:04</span>
       <span class="snd is-new">
         <button class="btn sm" id="snd-btn" aria-pressed="false" aria-expanded="false" title="Alert sounds">
@@ -408,11 +419,9 @@
     </div>
 
     <!-- Day line -->
-    <div class="dayline is-new" data-view="four three fixing watch logd">
+    <div class="dayline is-new" data-view="four three fixing watch logd teams">
       <span class="it"><span class="k">Day 1</span><b>19 of 40</b> played <span class="prog" title="A 6/10 · B 5/10 · C 6/10 · D 2/10"><i style="width:15%"></i><i class="f2" style="width:12.5%"></i><i class="f3" style="width:15%"></i><i class="f3" style="width:5%"></i></span></span>
-      <span class="it warn">2 late: B +14 · D +22 min</span>
       <span class="it"><span class="k">On malaysiapb.com</span><b>17 of 19</b> results</span>
-      <span class="it"><span class="k">Ends</span><b>~17:40</b> <span class="faint">(plan 17:20)</span></span>
     </div>
     <div data-view="empty"></div>
 
@@ -428,20 +437,20 @@
       </div>
     </div>
 
-    <div class="cards is-new" data-view="four three fixing watch logd">
+    <div class="cards is-new" data-view="four three fixing watch logd teams">
 
       <!-- Field A -->
       <section class="fc">
         <div class="fc-h"><h2>Field A</h2><span class="chip ok">All good</span><span class="played">6/10 played</span><span class="grow"></span><span class="contact">This laptop · <b>Rizal</b></span></div>
         <div class="fc-b">
           <div class="pr">
-            <div class="pr-h"><i class="dot live"></i><b>Playing</b> · Game 2.1 · set 2 of 3<span class="clk run">04:12</span><span class="chip ok sm">on time</span></div>
+            <div class="pr-h"><i class="dot live"></i><b>Playing</b> · Game 2.1 · set 2 of 3<span class="clk run">04:12</span></div>
             <div class="vs"><span class="t"><span class="logo" style="background:#1f6f5c">KD</span><span class="nm"><span class="tn">Kuda</span><small class="tab" title="Name the tablet sent">KUDA KL</small></span></span><span class="n">3 – 2</span><span class="t r"><span class="nm"><span class="tn">Vipers</span><small class="tab" title="Name the tablet sent">VIPERSKL</small></span><span class="logo" style="background:#7a2bb3">VP</span></span></div>
           </div>
           <div class="strip"><span class="st-l"><span class="st-h"><i class="dot off"></i>Waiting · 2.2</span><span class="st-t"><span class="logo xs" style="background:#c2410c">RS</span><span class="tn">Rising Sun</span></span></span><span class="st-c"><b>1 – 1</b><small>Break 01:20</small></span><span class="st-t r"><span class="tn">Tigers</span><span class="logo xs" style="background:#a16207">TG</span></span></div>
           <div class="nextl"><span class="nx">Next <b>2.3</b> 11:10 · Blaze v Eagles</span></div>
         </div>
-        <div class="fc-f"><span class="wd"><span><i class="dot ok"></i>Feed</span><span><i class="dot ok"></i>vMix</span><span><i class="dot ok"></i>Pit TV</span><span><i class="dot ok"></i>Site</span></span><button class="btn sm">Open Operations</button></div>
+        <div class="fc-f"><span class="wd"><span><i class="dot ok"></i>Feed</span><span><i class="dot ok"></i>vMix</span><span><i class="dot ok"></i>Pit TV</span><span><i class="dot ok"></i>Site</span></span><button class="btn sm">Teams</button><button class="btn sm ghost">Open Operations</button></div>
       </section>
 
       <!-- Field B -->
@@ -450,13 +459,13 @@
         <div class="prob is-new"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 2 21h20L12 3z"/><path d="M12 10v5M12 18v.5"/></svg><span class="txt"><b>SHARKSMY not linked</b> · <span class="step">probably Sharks Malaysia</span></span><button class="btn sm">Link</button><span class="more">+1</span></div>
         <div class="fc-b">
           <div class="pr">
-            <div class="pr-h"><i class="dot live"></i><b>Playing</b> · Game 1.4<span class="clk">Break 00:48</span><span class="chip warn sm">14 min late</span></div>
+            <div class="pr-h"><i class="dot live"></i><b>Playing</b> · Game 1.4<span class="clk">Break 00:48</span></div>
             <div class="vs"><span class="t"><span class="logo none"></span><span class="nm"><span class="tn unlinked">SHARKSMY</span><small class="tab warn">not linked</small></span></span><span class="n">0 – 1</span><span class="t r"><span class="nm"><span class="tn">Project</span><small class="tab" title="Name the tablet sent">PROJECT</small></span><span class="logo" style="background:#1d4ed8">PR</span></span></div>
           </div>
           <div class="strip"><span class="st-l"><span class="st-h"><i class="dot off"></i>Waiting · 1.3</span><span class="st-t"><span class="logo xs" style="background:#b91c1c">BL</span><span class="tn">Blaze</span></span></span><span class="st-c"><b>2 – 0</b><small>Break 00:35</small></span><span class="st-t r"><span class="tn">Nomads</span><span class="logo xs" style="background:#4d7c0f">NM</span></span></div>
           <div class="nextl"><span class="nx">Next <b>1.5</b> 10:50 · Kuda v Rising Sun</span></div>
         </div>
-        <div class="fc-f"><span class="wd"><span><i class="dot ok"></i>Feed</span><span class="warn"><i class="dot warn"></i>Names</span><span class="warn"><i class="dot warn"></i>Site</span><span><i class="dot ok"></i>LAN</span></span><button class="btn sm">Link names</button><button class="btn sm">Pick game</button><button class="btn sm ghost">Details</button></div>
+        <div class="fc-f"><span class="wd"><span><i class="dot ok"></i>Feed</span><span class="warn"><i class="dot warn"></i>Names</span><span class="warn"><i class="dot warn"></i>Site</span><span><i class="dot ok"></i>LAN</span></span><button class="btn sm">Teams</button><button class="btn sm">Pick game</button><button class="btn sm ghost">Details</button></div>
       </section>
 
       <!-- Field C -->
@@ -465,28 +474,28 @@
         <div class="prob crit" id="c-prob" hidden><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg><span class="txt"><b>vMix lost the scoreboard</b> · <span class="step">call Farah: reload the vMix browser source</span></span></div>
         <div class="fc-b">
           <div class="pr">
-            <div class="pr-h"><i class="dot live"></i><b>Playing</b> · Game 1.6 · manual<span class="clk run">01:37</span><span class="chip ok sm">2 min late</span></div>
+            <div class="pr-h"><i class="dot live"></i><b>Playing</b> · Game 1.6 · manual<span class="clk run">01:37</span></div>
             <div class="vs"><span class="t"><span class="logo" style="background:#0f766e">WR</span><span class="nm"><span class="tn">Warriors</span><small class="tab" title="Name the tablet sent">WARRIORS</small></span></span><span class="n">5 – 4</span><span class="t r"><span class="nm"><span class="tn">Orang Utan</span><small class="tab" title="Name the tablet sent">ORANGUTN</small></span><span class="logo" style="background:#c2410c">OR</span></span></div>
           </div>
           <div class="strip"><span class="st-l"><span class="st-h"><i class="dot off"></i>Waiting · 1.7</span><span class="st-t"><span class="logo xs" style="background:#854d0e">JG</span><span class="tn">Jaguars</span></span></span><span class="st-c"><b>–</b><small>Not started</small></span><span class="st-t r"><span class="tn">Nomads</span><span class="logo xs" style="background:#4d7c0f">NM</span></span></div>
           <div class="nextl"><span class="nx">Next <b>1.8</b> 11:30 · Eagles v Blaze</span></div>
         </div>
-        <div class="fc-f"><span class="wd"><span><i class="dot ok"></i>Feed</span><span id="c-vmix"><i class="dot ok"></i>vMix</span><span><i class="dot ok"></i>Relay</span></span><button class="btn sm">Link names</button><button class="btn sm">Pick game</button><button class="btn sm ghost">Details</button></div>
+        <div class="fc-f"><span class="wd"><span><i class="dot ok"></i>Feed</span><span id="c-vmix"><i class="dot ok"></i>vMix</span><span><i class="dot ok"></i>Relay</span></span><button class="btn sm">Teams</button><button class="btn sm">Pick game</button><button class="btn sm ghost">Details</button></div>
       </section>
 
       <!-- Field D (4-field layouts) -->
-      <section class="fc away t-warn" data-view="four fixing watch logd">
+      <section class="fc away t-warn" data-view="four fixing watch logd teams">
         <div class="fc-h"><h2>Field D</h2><span class="chip warn"><i class="dot off"></i>Out of reach</span><span class="played">2/10 played</span><span class="grow"></span><span class="contact"><b>Wei Ling</b> · radio ch 5</span></div>
         <div class="prob"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5v.5"/></svg><span class="txt"><b>Not heard for 40 s</b> · <span class="step">Wi-Fi was weak; ask Wei Ling if the laptop moved</span></span></div>
         <div class="fc-b">
           <div class="pr">
-            <div class="pr-h"><i class="dot off"></i><b>As of 11:02</b> · Game 1.2<span class="clk">03:05</span><span class="chip warn sm">22 min late</span></div>
+            <div class="pr-h"><i class="dot off"></i><b>As of 11:02</b> · Game 1.2<span class="clk">03:05</span></div>
             <div class="vs"><span class="t"><span class="logo" style="background:#854d0e">JG</span><span class="nm"><span class="tn">Jaguars</span><small class="tab" title="Name the tablet sent">JAGUARS</small></span></span><span class="n">2 – 2</span><span class="t r"><span class="nm"><span class="tn">Eagles</span><small class="tab" title="Name the tablet sent">EAGLESJB</small></span><span class="logo" style="background:#475569">EG</span></span></div>
           </div>
           <div class="strip"><span class="st-l"><span class="st-h"><i class="dot off"></i>Waiting · 1.1</span><span class="st-t"><span class="logo xs" style="background:#a16207">TG</span><span class="tn">Tigers</span></span></span><span class="st-c"><b>0 – 1</b><small>As of 11:02</small></span><span class="st-t r"><span class="tn">Project</span><span class="logo xs" style="background:#1d4ed8">PR</span></span></div>
           <div class="nextl"><span class="nx">Next <b>1.3</b> 10:40 · Vipers v Blaze</span></div>
         </div>
-        <div class="fc-f"><span class="wd"><span class="warn"><i class="dot warn"></i>Out of reach</span><span><i class="dot off"></i>Feed</span><span><i class="dot off"></i>vMix</span></span><button class="btn sm" disabled>Link names</button><button class="btn sm" disabled>Pick game</button><button class="btn sm ghost">Details</button></div>
+        <div class="fc-f"><span class="wd"><span class="warn"><i class="dot warn"></i>Out of reach</span><span><i class="dot off"></i>Feed</span><span><i class="dot off"></i>vMix</span></span><button class="btn sm" disabled>Teams</button><button class="btn sm" disabled>Pick game</button><button class="btn sm ghost">Details</button></div>
       </section>
 
       <!-- Event log in the 4th slot (3 fields) -->
@@ -534,6 +543,30 @@
       </div>
     </aside>
 
+    <!-- Drawer: Field A teams (change a team even when it was matched automatically) -->
+    <aside class="drawer is-new" data-view="teams">
+      <div class="insp-h">
+        <div class="grow"><h3>Field A · Teams</h3><p>Game 2.1 · Kuda 3–2 Vipers · playing 04:12</p></div>
+        <button class="ibtn" title="Close"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+      <div class="grp-b">
+        <h4>Left team <span class="chip ok sm">Matched</span></h4>
+        <div class="tside"><span class="logo" style="background:#1f6f5c">KD</span><span><b>Kuda</b><small>Tablet sent <code>KUDA KL</code> · matched automatically</small></span></div>
+        <div class="tsearch">Search teams… <span class="faint">kuda</span></div>
+        <div class="opt on"><span class="mini-logo">KK</span><span><b>Kuda KL</b> <small>· KL team, not Kuda</small></span><span></span></div>
+        <div class="opt"><span class="mini-logo">KS</span><span><b>Kuda Sakti</b></span><span></span></div>
+        <label class="rem"><button class="switch on"></button>Always use Kuda KL for <code>KUDA KL</code></label>
+        <div style="display:flex;gap:8px"><button class="btn sm primary">Change to Kuda KL</button><button class="btn sm ghost">Cancel</button></div>
+      </div>
+      <div class="grp-b">
+        <h4>Right team <span class="chip ok sm">Matched</span></h4>
+        <div class="tside"><span class="logo" style="background:#7a2bb3">VP</span><span><b>Vipers</b><small>Tablet sent <code>VIPERSKL</code> · learned name</small></span><button class="btn sm">Change team</button></div>
+      </div>
+      <div class="grp-b">
+        <p class="note">On another field laptop, its operator sees a toast: "Master changed the left team to Kuda KL". Their own Change button keeps working; the last change wins.</p>
+      </div>
+    </aside>
+
     <!-- Drawer: Field C settings -->
     <aside class="drawer is-new" data-view="watch">
       <div class="insp-h">
@@ -553,7 +586,6 @@
           <label><span><b>vMix overlay <span class="now"><i class="dot ok"></i>connected</span></b><small>vMix loses the scoreboard · urgent</small></span><button class="switch on"></button></label>
           <label><span><b>Pit TV <span class="now"><i class="dot off"></i>none seen</span></b><small>The pit TV disconnects</small></span><button class="switch"></button></label>
           <label><span><b>Website results <span class="now">not publishing</span></b><small>Results unsent for 5 min</small></span><button class="switch"></button></label>
-          <label><span><b>Running late</b><small>15 min past the game's printed time</small></span><button class="switch on"></button></label>
         </div>
         <div><button class="btn sm ghost">Use these for every field</button></div>
       </div>
@@ -617,6 +649,7 @@
     four: "Everything on one screen, no scrolling: a slim day line, then four field cards that share the window's height. Each card shows its one most urgent problem (+1 for more), now and the other pair, next game, and what it watches. The event log opens from the toolbar.",
     three: "With three fields the event log takes the fourth slot, so nothing opens on top.",
     fixing: "Details (or a problem's button) opens the field in a drawer over the cards, with every problem and its fix.",
+    teams: "Change a team even when it was matched automatically: click a team on the card, or Teams.",
     watch: "Per-field settings: who to call, and what to watch.",
     logd: "With four fields the event log is a drawer from the toolbar button; the number shows unread problems.",
     empty: "No field laptop has connected yet.",
