@@ -210,6 +210,7 @@ export function applyFinishedMatch(list: MatchList, match: FinishedMatch, newId:
   const game = scheduledGameSchema.parse({
     id: newId(),
     gameId: Math.max(0, ...list.games.map((item) => item.gameId ?? 0)) + 1,
+    gameLabel: deckLabel(list, match),
     time: localTime(match.endedAt),
     division: previous?.division ?? "",
     stage: previous?.stage ?? "",
@@ -218,6 +219,18 @@ export function applyFinishedMatch(list: MatchList, match: FinishedMatch, newId:
     away: side(match.away)
   });
   return { games: [...list.games, { ...game, result: resultFor(game) }], gameId: game.id };
+}
+
+/**
+ * "2.1": deck round, then the pair's slot. The round is the partner pair's when it already has a row here, else one past
+ * the highest round in the list. "" without deck details (results typed on Matches).
+ */
+export function deckLabel(list: MatchList, match: FinishedMatch): string {
+  if (!match.deck) return "";
+  const round = (game: ScheduledGame) => Number(/^(\d+)\.[12]$/.exec(game.gameLabel)?.[1] ?? 0);
+  const partner = match.deck.partnerMatchId ? list.games.find((game) => game.result?.matchId === match.deck!.partnerMatchId) : undefined;
+  const number = partner && round(partner) ? round(partner) : Math.max(0, ...list.games.map(round)) + 1;
+  return `${number}.${match.deck.slot}`;
 }
 
 /** Records a finished match on the active list, starting a list for today when none is active. */
@@ -230,21 +243,28 @@ export function recordFinishedMatch(match: FinishedMatch): MatchList {
     state = setActiveMatchList(list.id);
   }
   const { games } = applyFinishedMatch(list, match, randomUUID);
-  const next = matchListSchema.parse({ ...list, games, updatedAt: new Date().toISOString() });
+  const deletedResults = list.deletedResults.filter((item) => item.matchId !== match.matchId);
+  const next = matchListSchema.parse({ ...list, games, deletedResults, updatedAt: new Date().toISOString() });
   saveMatchListsState(replaceList(getMatchListsState(), next));
   return next;
+}
+
+/** Remembers a removed result so the website deletes it too; recording the same match again cancels that. */
+function withDeletion(list: MatchList, removed: ScheduledGame | undefined): MatchList["deletedResults"] {
+  const matchId = removed?.result?.matchId;
+  if (!matchId) return list.deletedResults;
+  return [...list.deletedResults.filter((item) => item.matchId !== matchId), { matchId, deletedAt: new Date().toISOString() }];
 }
 
 function changeGame(listId: string, gameId: string, change: (game: ScheduledGame) => ScheduledGame | null): MatchList {
   const state = getMatchListsState();
   const list = requireList(state, listId);
-  if (!list.games.some((game) => game.id === gameId)) throw new MatchListError("Game not found", 404);
-  const games = list.games.flatMap((game) => {
-    if (game.id !== gameId) return [game];
-    const next = change(game);
-    return next ? [next] : [];
-  });
-  const next = matchListSchema.parse({ ...list, games, updatedAt: new Date().toISOString() });
+  const current = list.games.find((game) => game.id === gameId);
+  if (!current) throw new MatchListError("Game not found", 404);
+  const changed = change(current);
+  const games = list.games.flatMap((game) => (game.id !== gameId ? [game] : changed ? [changed] : []));
+  const removed = changed?.result?.matchId === current.result?.matchId ? undefined : current;
+  const next = matchListSchema.parse({ ...list, games, deletedResults: withDeletion(list, removed), updatedAt: new Date().toISOString() });
   saveMatchListsState(replaceList(state, next));
   return next;
 }
@@ -279,4 +299,21 @@ export function markResultSynced(listId: string, gameId: string, sentAs: string,
   if (!list || !game?.result || !stillCurrent(game)) return;
   const next = { ...list, games: list.games.map((item) => (item.id === gameId && item.result ? { ...item, result: { ...item.result, syncedAs: sentAs } } : item)) };
   saveMatchListsState(replaceList(state, next));
+}
+
+/** The website deleted it: forget the deletion. */
+export function markDeletionSynced(listId: string, matchId: string) {
+  const state = getMatchListsState();
+  const list = state.lists.find((item) => item.id === listId);
+  if (!list?.deletedResults.some((item) => item.matchId === matchId)) return;
+  saveMatchListsState(replaceList(state, { ...list, deletedResults: list.deletedResults.filter((item) => item.matchId !== matchId) }));
+}
+
+/** Everything in the list is sent again, e.g. after results were changed or removed on the website. */
+export function forgetSyncedResults(listId: string) {
+  const state = getMatchListsState();
+  const list = requireList(state, listId);
+  saveMatchListsState(
+    replaceList(state, { ...list, games: list.games.map((game) => (game.result ? { ...game, result: { ...game.result, syncedAs: null } } : game)) })
+  );
 }

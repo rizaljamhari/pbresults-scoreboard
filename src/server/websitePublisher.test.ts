@@ -38,6 +38,8 @@ describe("match ids", () => {
     const b = buildWebsiteState(swapped, ids, []);
     expect(b.main?.matchId).toBe("id-2");
     expect(b.second?.matchId).toBe("id-1");
+    // C-D arrived second on the deck, so it is pair 2 whichever slot it is in now.
+    expect(finishedMatch(swapped, ids, "t")?.deck).toEqual({ slot: 2, partnerMatchId: "id-1" });
 
     // A-B finished and left; E-F arrives on the deck alone.
     const next = live(playing(["EEE", "FFF"]));
@@ -84,7 +86,7 @@ describe("WebsitePublisher", () => {
     // Lists in memory; a finished match becomes a game on the active list, as the server's recorder does.
     const lists: MatchListsState = {
       activeListId: "day1",
-      lists: [{ id: "day1", name: "Day 1", sourceFileName: null, backToBackGroups: [], createdAt: "", updatedAt: "", games: [] }]
+      lists: [{ id: "day1", name: "Day 1", sourceFileName: null, backToBackGroups: [], createdAt: "", updatedAt: "", games: [], deletedResults: [] }]
     };
     let n = 0;
     const publisher = new WebsitePublisher({
@@ -104,6 +106,12 @@ describe("WebsitePublisher", () => {
       markSynced: (_listId, gameId, sentAs, stillCurrent) => {
         const game = lists.lists[0].games.find((item) => item.id === gameId);
         if (game?.result && stillCurrent(game)) game.result.syncedAs = sentAs;
+      },
+      markDeletionSynced: (_listId, matchId) => {
+        lists.lists[0].deletedResults = lists.lists[0].deletedResults.filter((item) => item.matchId !== matchId);
+      },
+      forgetSynced: () => {
+        for (const game of lists.lists[0].games) if (game.result) game.result.syncedAs = null;
       },
       onChange: () => undefined,
       fetch: fetchMock as unknown as typeof fetch,
@@ -145,7 +153,7 @@ describe("WebsitePublisher", () => {
     expect(fetchMock.mock.calls[0][0]).toBe("https://example.test/api/live/push");
     expect(pushes[0].key).toBe("Bearer k");
     const result = pushes.find((item) => item.push.kind === "result")!.push;
-    expect(result.kind === "result" && result.result).toMatchObject({ matchId: "m1", division: "Pro", left: { name: "AAA", score: 3 } });
+    expect(result.kind === "result" && result.result).toMatchObject({ matchId: "m1", division: "Pro", gameNumber: null, left: { name: "AAA", score: 3 } });
     expect(publisher.status().unsentResults).toBe(0);
 
     publisher.onState(live(playing(["AAA", "BBB"], [3, 1], { state: "END", period: "BREAK", gameTimer: { value: 0, state: 0 } })), null);
@@ -177,6 +185,21 @@ describe("WebsitePublisher", () => {
     publisher.onState(live(playing(["AAA", "BBB"], [3, 2]), "error"), null);
     await settle();
     expect(pushes).toHaveLength(1);
+  });
+
+  it("sends a list's results and deletions on demand without Publish, and resends everything when asked", async () => {
+    const { publisher, pushes, lists } = setup();
+    publisher.saveKey("day1", "k");
+    publisher.onState(live(playing(["AAA", "BBB"])), null);
+    publisher.onState(live(playing(["AAA", "BBB"], [3, 1], { state: "END", period: "BREAK" })), null);
+    lists.lists[0].deletedResults.push({ matchId: "old", deletedAt: "t" });
+
+    expect(await publisher.sendResults("day1", false)).toEqual({ sent: 2 });
+    expect(kinds(pushes)).toEqual(["result", "result-deleted"]);
+    expect(publisher.status()).toMatchObject({ publishing: false, unsentResults: 0 });
+    expect(await publisher.sendResults("day1", false)).toEqual({ sent: 0 });
+    expect(await publisher.sendResults("day1", true)).toEqual({ sent: 1 });
+    await expect(publisher.sendResults("other", false)).rejects.toThrow(/no malaysiapb.com push key/);
   });
 
   it("keeps a result unsent and reports the error when the site cannot be reached", async () => {

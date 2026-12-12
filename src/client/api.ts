@@ -250,6 +250,12 @@ export const api = {
       body: JSON.stringify({ pushKey })
     }).then(handle<WebsiteStatus>),
   removeWebsiteKey: (listId: string) => fetch(`/api/website/keys/${encodeURIComponent(listId)}`, { method: "DELETE" }).then(handle<WebsiteStatus>),
+  sendWebsiteResults: (listId: string, all: boolean) =>
+    fetch(`/api/website/keys/${encodeURIComponent(listId)}/send`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ all })
+    }).then(handle<{ sent: number }>),
   saveWebsiteUrl: (url: string) =>
     fetch("/api/website/url", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ url }) }).then(handle<WebsiteStatus>),
   startWebsitePublishing: () => fetch("/api/website/publish/start", { method: "POST" }).then(handle<WebsiteStatus>),

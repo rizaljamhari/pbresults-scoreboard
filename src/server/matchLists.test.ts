@@ -140,6 +140,20 @@ describe("results on match lists", () => {
     expect(step.games[1].result).toMatchObject({ home: 3, away: 2 });
   });
 
+  it("numbers appended games by deck round and pair: the partner's round, else the next one", () => {
+    let games = matchLists.createMatchList({ name: "Deck", games: [] }).games;
+    const list = () => matchLists.createMatchList({ name: "Deck", games: [] });
+    const play = (matchId: string, slot: 1 | 2, partnerMatchId: string | null, teams: [string, string]) => {
+      games = matchLists.applyFinishedMatch({ ...list(), games }, { ...finished(matchId, [teams[0], 1], [teams[1], 0]), deck: { slot, partnerMatchId } }, () => matchId).games;
+    };
+    play("a", 1, "b", ["A", "B"]);
+    play("b", 2, "a", ["C", "D"]);
+    play("c", 2, "d", ["G", "H"]); // the second pair of the next deck can finish first
+    play("d", 1, "c", ["E", "F"]);
+    play("e", 1, null, ["I", "J"]);
+    expect(games.map((item) => item.gameLabel)).toEqual(["1.1", "1.2", "2.2", "2.1", "3.1"]);
+  });
+
   it("keeps results through a whole-list save made from an older copy", () => {
     const list = matchLists.createMatchList({ name: "Day 2", games: [game(1, "ALPHA", "BRAVO")] });
     const stale = list.games;
@@ -163,5 +177,24 @@ describe("results on match lists", () => {
     expect(list.name).toMatch(/^Results /);
     expect(storage.getMatchListsState().activeListId).toBe(list.id);
     expect(list.games[0].result).toMatchObject({ home: 1, away: 0 });
+  });
+});
+
+describe("removed results", () => {
+  it("are remembered for the website until it deletes them, and recording the match again cancels that", () => {
+    const list = matchLists.createMatchList({ name: "Day 3", games: [game(1, "ALPHA", "BRAVO"), game(2, "CHARLIE", "DELTA")] });
+    let current = matchLists.setGameResult(list.id, list.games[0].id, { home: 1, away: 0 });
+    const first = current.games[0].result!.matchId;
+    current = matchLists.setGameResult(list.id, list.games[1].id, { home: 2, away: 2 });
+    const second = current.games[1].result!.matchId;
+
+    current = matchLists.setGameResult(list.id, list.games[0].id, { home: 2, away: 0 });
+    expect(current.deletedResults).toEqual([]);
+    current = matchLists.clearGameResult(list.id, list.games[0].id);
+    current = matchLists.deleteGame(list.id, list.games[1].id);
+    expect(current.deletedResults.map((item) => item.matchId)).toEqual([first, second]);
+
+    matchLists.markDeletionSynced(list.id, first);
+    expect(storage.getMatchListsState().lists.find((item) => item.id === list.id)!.deletedResults.map((item) => item.matchId)).toEqual([second]);
   });
 });

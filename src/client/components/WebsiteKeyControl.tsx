@@ -49,6 +49,26 @@ export function WebsiteKeyControl({ listId, listName }: { listId: string; listNa
     if (confirmed) await run(() => api.removeWebsiteKey(listId), "Push key removed.", "Couldn't remove the push key.");
   }
 
+  async function send(all: boolean) {
+    if (all) {
+      const confirmed = await confirmAction({
+        title: `Resend every result in “${listName}”?`,
+        message: "Use this when results were changed or removed on malaysiapb.com. Every result here is sent again and replaces the website's copy.",
+        confirmLabel: "Resend all"
+      });
+      if (!confirmed) return;
+    }
+    setBusy(true);
+    try {
+      const { sent } = await api.sendWebsiteResults(listId, all);
+      showToast({ kind: "success", message: sent ? `Sent ${sent === 1 ? "1 change" : `${sent} changes`} to malaysiapb.com.` : "malaysiapb.com already has every result." });
+    } catch (error) {
+      showToast({ kind: "error", message: error instanceof Error ? error.message : "Couldn't send the results." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Enter") {
       event.preventDefault();
@@ -62,7 +82,7 @@ export function WebsiteKeyControl({ listId, listName }: { listId: string; listNa
         <button type="button" className="pba-feed-trigger" title="Where this list's scores go on malaysiapb.com">
           <Chip tone={hint ? "ok" : "neutral"}>
             <Globe aria-hidden />
-            {hint ? "malaysiapb.com" : "No website key"}
+            {hint ? "malaysiapb.com push key" : "No malaysiapb.com push key"}
           </Chip>
         </button>
       </Popover.Trigger>
@@ -96,20 +116,35 @@ export function WebsiteKeyControl({ listId, listName }: { listId: string; listNa
               </Button>
             ) : null}
           </div>
+          {hint ? (
+            <>
+              <p className="pba-hint">
+                Corrections go out by themselves while publishing. After the event, send them here: no live score is shown.
+              </p>
+              <div className="pba-feed-pop-actions">
+                <Button disabled={busy} onClick={() => void send(false)}>
+                  Send results
+                </Button>
+                <Button variant="ghost" disabled={busy} onClick={() => void send(true)}>
+                  Resend all
+                </Button>
+              </div>
+            </>
+          ) : null}
           <details>
-            <summary className="pba-hint">Website address (for testing)</summary>
+            <summary className="pba-hint">malaysiapb.com address (for testing)</summary>
             <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
               <input
                 className="pba-input"
                 style={{ flex: 1, minWidth: 0 }}
-                aria-label="Website address"
+                aria-label="malaysiapb.com address"
                 value={url ?? status.data.url}
                 disabled={busy}
                 onChange={(event) => setUrl(event.target.value)}
               />
               <Button
                 disabled={busy || url === null || url.trim() === status.data.url}
-                onClick={() => void run(() => api.saveWebsiteUrl(url!.trim()), "Website address saved.", "Couldn't save the address.").then(() => setUrl(null))}
+                onClick={() => void run(() => api.saveWebsiteUrl(url!.trim()), "malaysiapb.com address saved.", "Couldn't save the address.").then(() => setUrl(null))}
               >
                 Save
               </Button>

@@ -13,6 +13,7 @@ import { Button, Chip, Dot, Segmented, Switch } from "../components/admin/kit";
 import { isTypingTarget, manualActionConfirmation, manualShortcutAction, parseClockInput } from "./manualShortcuts";
 import { TeamPicker } from "../components/TeamPicker";
 import {
+  gameNumberText,
   gameTitle,
   listDivisions,
   planNextMatch,
@@ -253,7 +254,7 @@ function ScheduleStrip({
                   }}
                 >
                   <span className="pba-num" title={gameTitle(game, divided)}>
-                    {divided && game.division ? `${game.division.trim().slice(0, 1).toUpperCase()}${game.gameId}` : game.gameId}
+                    {divided && game.division ? `${game.division.trim().slice(0, 1).toUpperCase()}${gameNumberText(game)}` : gameNumberText(game)}
                   </span>
                   <span className="pba-faint">{game.time}</span>
                   <span title={gameTeams(game, teams)}>{gameTeams(game, teams)}</span>

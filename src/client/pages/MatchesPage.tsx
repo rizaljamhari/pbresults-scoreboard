@@ -13,6 +13,7 @@ import {
   isPlaceholderLabel,
   matchBestOfValues,
   OWN_TURN,
+  gameNumberText,
   gameTitle,
   groupPlayOrder,
   isBackToBack,
@@ -261,6 +262,7 @@ function GamesTable({
       {
         id: newGameId(),
         gameId: last + 1,
+        gameLabel: "",
         time: "",
         minutes: null,
         division: "",
@@ -316,7 +318,17 @@ function GamesTable({
               <tr key={game.id} className={gameHasPlaceholder(game) ? "is-placeholder" : undefined}>
                 <td className="pba-num" title={`${gameTitle(game, divided)}${game.stage ? ` · ${game.stage}` : ""}`}>
                   {divided && game.division ? <span className="pba-ml-division">{game.division.trim().slice(0, 1).toUpperCase()}</span> : null}
-                  {game.gameId}
+                  <input
+                    key={`g-${game.gameLabel}`}
+                    className="pba-input pba-ml-number"
+                    aria-label={`Number, ${gameTitle(game, divided)}`}
+                    placeholder={game.gameId === null ? "" : String(game.gameId)}
+                    maxLength={12}
+                    defaultValue={game.gameLabel}
+                    onBlur={(event) => {
+                      if (event.target.value.trim() !== game.gameLabel) update(game.id, { gameLabel: event.target.value.trim() });
+                    }}
+                  />
                 </td>
                 <td>{game.time}</td>
                 <td className="pba-col-2nd pba-ml-stage" title={game.notes || undefined}>
@@ -434,7 +446,7 @@ function newGroupName(taken: string[]) {
 
 /** A game's short code for lists of games: "51", or "M51" where game numbers repeat per division. */
 function gameCode(game: ScheduledGame, divided: boolean) {
-  return divided && game.division.trim() ? `${game.division.trim().slice(0, 1).toUpperCase()}${game.gameId}` : `${game.gameId}`;
+  return divided && game.division.trim() ? `${game.division.trim().slice(0, 1).toUpperCase()}${gameNumberText(game)}` : gameNumberText(game);
 }
 
 /**
@@ -964,7 +976,7 @@ function ListDetail({
     if (!game.result) return save({ games: list.games.filter((item) => item.id !== game.id) });
     const ok = await confirmAction({
       title: "Remove a played game?",
-      message: "Its result is deleted from this list. If it was already sent, remove it on malaysiapb.com too.",
+      message: "Its result is deleted from this list, and from malaysiapb.com the next time results are sent.",
       confirmLabel: "Remove game",
       tone: "danger"
     });
@@ -1159,8 +1171,8 @@ export function MatchesPage() {
       title: `Delete “${list.name}”?`,
       message:
         state.activeListId === list.id
-          ? "Its results are deleted, and manual scoring stops following it. Teams already on the scoreboard stay. This cannot be undone."
-          : "Its results are deleted. This cannot be undone.",
+          ? "Its results are deleted here, and manual scoring stops following it. Results already on malaysiapb.com stay there. This cannot be undone."
+          : "Its results are deleted here. Results already on malaysiapb.com stay there. This cannot be undone.",
       confirmLabel: "Delete list",
       tone: "danger"
     });

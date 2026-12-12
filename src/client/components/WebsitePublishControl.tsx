@@ -9,14 +9,16 @@ import { showToast } from "../toast";
 import type { WebsiteStatus } from "../../shared/website";
 import { Button, Chip, Dot, type Tone } from "./admin/kit";
 
-function describe(status: WebsiteStatus): { label: string; detail: string; tone: Tone } {
-  if (!status.activeListId) return { label: "Website off", detail: "No active match list. Its push key decides the event on malaysiapb.com.", tone: "neutral" };
-  if (!status.hasKey) return { label: "Website off", detail: `“${status.activeListName}” has no malaysiapb.com push key.`, tone: "neutral" };
-  if (!status.publishing) return { label: "Website off", detail: `Scores for “${status.activeListName}” are not being sent to malaysiapb.com.`, tone: "neutral" };
-  if (status.connection === "error") return { label: "Website failing", detail: status.lastError ?? "The last push failed.", tone: "critical" };
-  if (status.connection === "waiting")
-    return { label: "Website waiting", detail: "Publishing, but the feed is not live, so the event page shows the card as paused.", tone: "warning" };
-  return { label: "Website live", detail: `Every change goes to the event page for “${status.activeListName}” on malaysiapb.com.`, tone: "ok" };
+/** The chip says only whether publishing is on; the popover's headline says how it is going. */
+function describe(status: WebsiteStatus): { label: string; headline: string; detail: string; tone: Tone } {
+  const off = (headline: string, detail: string) => ({ label: "Publish livescore OFF", headline, detail, tone: "neutral" as Tone });
+  const on = (headline: string, detail: string, tone: Tone) => ({ label: "Publish livescore ON", headline, detail, tone });
+  if (!status.activeListId) return off("No active match list", "Its push key decides the event on malaysiapb.com.");
+  if (!status.hasKey) return off("No push key", `“${status.activeListName}” has no malaysiapb.com push key.`);
+  if (!status.publishing) return off("Not publishing", `Scores for “${status.activeListName}” are not being sent to malaysiapb.com.`);
+  if (status.connection === "error") return on("Not reaching malaysiapb.com", status.lastError ?? "The last push failed.", "critical");
+  if (status.connection === "waiting") return on("Waiting for the feed", "The feed is not live, so the event page shows the card as paused.", "warning");
+  return on("Live on malaysiapb.com", `Every change goes to the event page for “${status.activeListName}”.`, "ok");
 }
 
 /** Operations: the switch that sends live scores to malaysiapb.com. Off at every start, so test scores never leak. */
@@ -30,9 +32,9 @@ export function WebsitePublishControl() {
     if (
       !publish &&
       !(await confirmAction({
-        title: "Stop publishing to malaysiapb.com?",
+        title: "Stop publishing livescore to malaysiapb.com?",
         message: "The live card leaves the event page. Results keep being saved on Matches and are sent when you start again.",
-        confirmLabel: "Stop publishing",
+        confirmLabel: "Stop publishing livescore",
         tone: "danger"
       }))
     ) {
@@ -41,9 +43,9 @@ export function WebsitePublishControl() {
     setBusy(true);
     try {
       status.setData?.(publish ? await api.startWebsitePublishing() : await api.stopWebsitePublishing());
-      showToast({ kind: "success", message: publish ? "Publishing to malaysiapb.com." : "Stopped publishing to malaysiapb.com." });
+      showToast({ kind: "success", message: publish ? "Publishing livescore to malaysiapb.com." : "Stopped publishing livescore to malaysiapb.com." });
     } catch (error) {
-      showToast({ kind: "error", message: error instanceof Error ? error.message : "Failed to change publishing." });
+      showToast({ kind: "error", message: error instanceof Error ? error.message : "Couldn't change livescore publishing." });
     } finally {
       setBusy(false);
     }
@@ -52,7 +54,7 @@ export function WebsitePublishControl() {
   return (
     <Popover.Root>
       <Popover.Trigger asChild>
-        <button type="button" className="pba-feed-trigger" title={`${view.detail} Click for website controls.`}>
+        <button type="button" className="pba-feed-trigger" title={`${view.headline}. ${view.detail} Click for publishing controls.`}>
           <Chip tone={view.tone}>
             {status.data.publishing ? <Dot tone={view.tone === "ok" ? "live" : view.tone === "critical" ? "critical" : "warning"} flat /> : <Globe aria-hidden />}
             {view.label}
@@ -63,20 +65,20 @@ export function WebsitePublishControl() {
       <Popover.Portal>
         <Popover.Content className="pba-scope pba-pop pba-feed-pop" align="start" sideOffset={6}>
           <p className="pba-feed-pop-status" role="status" aria-live="polite">
-            <b>{view.label}</b>
+            <b>{view.headline}</b>
             {view.detail}
           </p>
           {status.data.unsentResults ? (
             <p className="pba-hint pba-feed-pop-error">
               {status.data.unsentResults === 1 ? "1 result not sent yet" : `${status.data.unsentResults} results not sent yet`}.
-              {status.data.publishing ? " Retrying every few seconds." : " They are sent when you start publishing."}
+              {status.data.publishing ? " Retrying every few seconds." : " They are sent when you start publishing livescore."}
             </p>
           ) : null}
           {status.data.hasKey ? (
             <div className="pba-feed-pop-actions">
               <Button variant={status.data.publishing ? "default" : "primary"} disabled={busy} onClick={() => void toggle(!status.data!.publishing)}>
                 {status.data.publishing ? <Pause aria-hidden /> : <Play aria-hidden />}
-                {busy ? "Updating…" : status.data.publishing ? "Stop publishing" : "Start publishing"}
+                {busy ? "Updating…" : status.data.publishing ? "Stop publishing livescore" : "Start publishing livescore"}
               </Button>
             </div>
           ) : (

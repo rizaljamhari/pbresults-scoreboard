@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { matchTeamName } from "./teamMatching.js";
-import type { ScheduledGame, ScheduledSide } from "./matchList.js";
+import { gameNumberText, type ScheduledGame, type ScheduledSide } from "./matchList.js";
 import type { NormalizedLiveState, TeamMatchResult, TeamRecord } from "./theme.js";
 
 /**
@@ -26,11 +26,13 @@ export type WebsiteLiveState = {
   main: WebsitePair | null;
   second: WebsitePair | null;
 };
-export type WebsiteResult = { matchId: string; left: WebsiteTeam; right: WebsiteTeam; endedAt: string; division: string; stage: string };
+export type WebsiteResult = { matchId: string; left: WebsiteTeam; right: WebsiteTeam; endedAt: string; division: string; stage: string; gameNumber: string | null };
 export type WebsitePush =
   | { v: 1; kind: "state"; seq: number; sentAt: string; state: WebsiteLiveState; raw: unknown }
   | { v: 1; kind: "result"; seq: number; sentAt: string; result: WebsiteResult }
-  | { v: 1; kind: "offline"; seq: number; sentAt: string };
+  | { v: 1; kind: "offline"; seq: number; sentAt: string }
+  /** A result removed on the scoreboard: the site deletes it. Deleting one it does not have is fine. */
+  | { v: 1; kind: "result-deleted"; seq: number; sentAt: string; matchId: string };
 
 export const websiteStatusSchema = z.object({
   /** The operator's Publish switch. Off at every start. */
@@ -65,21 +67,39 @@ export function pairKey(a: string, b: string) {
   return names.some((name) => !name) ? null : names.sort().join("|");
 }
 
-/** One id per pair while it stays on the deck, in either slot. A pair that leaves and comes back is a new match. */
+/**
+ * One id per pair while it stays on the deck, in either slot. A pair that leaves and comes back is a new match. Each
+ * pair also keeps its deck slot: 1 for the pair that played first (main when it arrived), 2 for the other.
+ */
 export class MatchIds {
   private ids = new Map<string, string>();
+  private slots = new Map<string, 1 | 2>();
 
   constructor(private readonly newId: () => string) {}
 
-  /** The pairs on the deck now; forgets the rest. */
+  /** The pairs on the deck now, main first; forgets the rest. */
   update(keys: Array<string | null>) {
-    const present = new Set(keys.filter((key): key is string => key !== null));
-    for (const key of this.ids.keys()) if (!present.has(key)) this.ids.delete(key);
-    for (const key of present) if (!this.ids.has(key)) this.ids.set(key, this.newId());
+    const present = keys.filter((key): key is string => key !== null);
+    for (const key of this.ids.keys()) {
+      if (!present.includes(key)) {
+        this.ids.delete(key);
+        this.slots.delete(key);
+      }
+    }
+    for (const key of present) {
+      if (this.ids.has(key)) continue;
+      this.ids.set(key, this.newId());
+      const partner = present.find((other) => other !== key && this.slots.has(other));
+      this.slots.set(key, partner ? (this.slots.get(partner) === 1 ? 2 : 1) : key === keys[0] ? 1 : 2);
+    }
   }
 
   get(key: string | null) {
     return key ? (this.ids.get(key) ?? null) : null;
+  }
+
+  slot(key: string | null): 1 | 2 {
+    return (key && this.slots.get(key)) || 1;
   }
 }
 
@@ -135,11 +155,15 @@ export function buildWebsiteState(live: NormalizedLiveState, ids: MatchIds, team
  * switch every point and the feed lists teams in screen order, so with `sidesSwitched` the home team is on the right.
  */
 export type FinishedTeam = { tabletName: string; teamId: string | null; score: number };
-export type FinishedMatch = { matchId: string; home: FinishedTeam; away: FinishedTeam; endedAt: string };
+/** Where the match sat on its deck: slot 1 played first, 2 is the other pair; partnerMatchId is that other pair. */
+export type FinishedDeck = { slot: 1 | 2; partnerMatchId: string | null };
+export type FinishedMatch = { matchId: string; home: FinishedTeam; away: FinishedTeam; endedAt: string; deck?: FinishedDeck };
 
 export function finishedMatch(live: NormalizedLiveState, ids: MatchIds, endedAt: string): FinishedMatch | null {
-  const matchId = ids.get(deckPairs(live)[0]);
+  const [mainKey, secondKey] = deckPairs(live);
+  const matchId = ids.get(mainKey);
   if (!matchId) return null;
+  const deck: FinishedDeck = { slot: ids.slot(mainKey), partnerMatchId: ids.get(secondKey) };
   const side = (match: TeamMatchResult, score: number): FinishedTeam => ({
     tabletName: match.inputName.trim(),
     teamId: match.status === "matched" ? (match.team?.id ?? null) : null,
@@ -147,7 +171,7 @@ export function finishedMatch(live: NormalizedLiveState, ids: MatchIds, endedAt:
   });
   const left = side(live.displayLeftTeamMatch, live.displayLeftTeam.score);
   const right = side(live.displayRightTeamMatch, live.displayRightTeam.score);
-  return live.sidesSwitched === 1 ? { matchId, home: right, away: left, endedAt } : { matchId, home: left, away: right, endedAt };
+  return live.sidesSwitched === 1 ? { matchId, home: right, away: left, endedAt, deck } : { matchId, home: left, away: right, endedAt, deck };
 }
 
 /** The game's result as the website takes it, or null when it has none (or no team names to show). */
@@ -160,5 +184,6 @@ export function websiteResultFor(game: ScheduledGame, teams: TeamRecord[]): Webs
   const left = side(game.home, game.result.home);
   const right = side(game.away, game.result.away);
   if (!left.name || !right.name) return null;
-  return { matchId: game.result.matchId, left, right, endedAt: game.result.endedAt, division: game.division.trim(), stage: game.stage.trim() };
+  return { matchId: game.result.matchId, left, right, endedAt: game.result.endedAt, division: game.division.trim(), stage: game.stage.trim(),
+    gameNumber: gameNumberText(game) || null };
 }

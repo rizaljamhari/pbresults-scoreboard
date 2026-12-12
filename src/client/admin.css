@@ -4110,6 +4110,12 @@ tr[aria-selected="true"] .pba-row-open {
   white-space: nowrap;
 }
 
+.pba-ml-number {
+  width: 52px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
 .pba-ml-score {
   width: 40px;
   text-align: center;

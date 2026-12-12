@@ -34,6 +34,8 @@ export const scheduledGameSchema = z.object({
   id: z.string().min(1),
   /** The schedule's game number; null for a break. */
   gameId: z.number().int().min(0).nullable().default(null),
+  /** The number as written for people when it differs from gameId: "1.2" is deck round 1, its second pair. */
+  gameLabel: z.string().trim().max(12).default(""),
   time: z.string().max(10).default(""),
   minutes: z.number().int().min(0).nullable().default(null),
   division: z.string().max(60).default(""),
@@ -62,7 +64,9 @@ export const matchListSchema = z.object({
   backToBackGroups: z.array(z.string().max(60)).default([]),
   createdAt: z.string(),
   updatedAt: z.string(),
-  games: z.array(scheduledGameSchema).max(500).default([])
+  games: z.array(scheduledGameSchema).max(500).default([]),
+  /** Results removed here that malaysiapb.com may still show; sent as deletions, then forgotten. */
+  deletedResults: z.array(z.object({ matchId: z.string().min(1).max(64), deletedAt: z.string() })).max(1000).default([])
 });
 
 export const matchListsStateSchema = z.object({
@@ -200,10 +204,15 @@ export function bestOfFromNotes(notes: string): MatchBestOf {
 }
 
 
+/** The game's number as people write it: its label ("1.2") or its schedule number ("23"); "" for a break. */
+export function gameNumberText(game: Pick<ScheduledGame, "gameId" | "gameLabel">) {
+  return (game.gameLabel ?? "").trim() || (game.gameId === null ? "" : String(game.gameId));
+}
+
 /** "Game 23", or "Rookie 23" in a list with more than one division, where game numbers repeat per division. */
 export function gameTitle(game: ScheduledGame, divided = false) {
-  if (game.gameId === null) return game.stage || "Break";
-  return divided && game.division.trim() ? `${game.division.trim()} ${game.gameId}` : `Game ${game.gameId}`;
+  if (!gameNumberText(game)) return game.stage || "Break";
+  return divided && game.division.trim() ? `${game.division.trim()} ${gameNumberText(game)}` : `Game ${gameNumberText(game)}`;
 }
 
 /** "Quarter 2" → "Quarter"; the 3rd place game and the final share "3rd place & Final", as they are played as a pair. */

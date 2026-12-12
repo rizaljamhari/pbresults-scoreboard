@@ -23,8 +23,8 @@ import { writeSecretFile } from "./remoteAccessSecrets.js";
  *
  * Finished matches are recorded on the active list whether or not publishing is on. While the operator has Publish
  * on, every change goes to the site (each clock tick, plus a heartbeat when nothing changes), and every stored result
- * the site has not accepted in its current form is sent, with its own list's key. Live states are never retried; the
- * next one replaces them.
+ * the site has not accepted in its current form is sent, with its own list's key, as is every result removed here.
+ * Live states are never retried; the next one replaces them. sendResults sends one list's results without Publish.
  */
 
 const HEARTBEAT_MS = 10_000;
@@ -65,6 +65,10 @@ type Options = {
   onFinished: (match: FinishedMatch) => void;
   /** Note what the site accepted, unless the game changed meanwhile. */
   markSynced: (listId: string, gameId: string, sentAs: string, stillCurrent: (game: ScheduledGame) => boolean) => void;
+  /** The site deleted a removed result. */
+  markDeletionSynced: (listId: string, matchId: string) => void;
+  /** Mark a list's results as not sent, so all of them go again. */
+  forgetSynced: (listId: string) => void;
   onChange: (status: WebsiteStatus) => void;
   fetch?: typeof fetch;
   now?: () => number;
@@ -244,18 +248,52 @@ export class WebsitePublisher {
       });
   }
 
-  /** Results in lists with a key whose current form the site has not accepted. */
-  private unsent() {
+  /**
+   * What the site does not have yet, in lists with a key (or just `onlyListId`): results whose current form it has not
+   * accepted, then results removed here.
+   */
+  private unsent(onlyListId?: string) {
     const teams = this.options.getTeams();
     return this.options.getLists().lists.flatMap((list) => {
       const key = this.config.keys[list.id];
-      if (!key) return [];
-      return list.games.flatMap((game) => {
+      if (!key || (onlyListId && list.id !== onlyListId)) return [];
+      const results = list.games.flatMap((game) => {
         const result = websiteResultFor(game, teams);
         const text = result ? JSON.stringify(result) : null;
-        return result && text !== game.result?.syncedAs ? [{ listId: list.id, gameId: game.id, key, result, text: text! }] : [];
+        return result && text !== game.result?.syncedAs ? [{ kind: "result" as const, listId: list.id, gameId: game.id, key, result, text: text! }] : [];
       });
+      const deletions = list.deletedResults.map((item) => ({ kind: "delete" as const, listId: list.id, key, matchId: item.matchId }));
+      return [...results, ...deletions];
     });
+  }
+
+  /**
+   * Sends one list's results now, without the live score and without Publish on: for corrections after the day.
+   * `everything` sends every result again, for when the website's copy was changed or removed there.
+   */
+  async sendResults(listId: string, everything: boolean): Promise<{ sent: number }> {
+    if (!this.config.keys[listId]) throw new Error("This list has no malaysiapb.com push key.");
+    if (everything) this.options.forgetSynced(listId);
+    let sent = 0;
+    try {
+      for (const item of this.unsent(listId)) {
+        await this.sendItem(item);
+        sent += 1;
+      }
+    } finally {
+      this.emit();
+    }
+    return { sent };
+  }
+
+  private async sendItem(item: ReturnType<WebsitePublisher["unsent"]>[number]) {
+    if (item.kind === "result") {
+      await this.post({ v: 1, kind: "result", seq: ++this.seq, sentAt: this.iso(), result: item.result }, item.key);
+      this.options.markSynced(item.listId, item.gameId, item.text, (game) => JSON.stringify(websiteResultFor(game, this.options.getTeams())) === item.text);
+    } else {
+      await this.post({ v: 1, kind: "result-deleted", seq: ++this.seq, sentAt: this.iso(), matchId: item.matchId }, item.key);
+      this.options.markDeletionSynced(item.listId, item.matchId);
+    }
   }
 
   private async syncResults() {
@@ -267,8 +305,7 @@ export class WebsitePublisher {
     this.syncing = true;
     try {
       for (const item of this.unsent()) {
-        await this.post({ v: 1, kind: "result", seq: ++this.seq, sentAt: this.iso(), result: item.result }, item.key);
-        this.options.markSynced(item.listId, item.gameId, item.text, (game) => JSON.stringify(websiteResultFor(game, this.options.getTeams())) === item.text);
+        await this.sendItem(item);
         this.emit();
       }
     } catch (error) {
@@ -300,8 +337,8 @@ export class WebsitePublisher {
     } catch {
       throw new Error(`Can't reach ${new URL(this.config.url).host}. Check the internet connection.`);
     }
-    if (response.status === 401 || response.status === 403) throw new Error("The website refused the push key. Check it on Matches.");
-    if (!response.ok) throw new Error(`The website answered ${response.status}.`);
+    if (response.status === 401 || response.status === 403) throw new Error("malaysiapb.com refused the push key. Check it on Matches.");
+    if (!response.ok) throw new Error(`malaysiapb.com answered ${response.status}.`);
   }
 
   private saveConfig(config: WebsiteConfig) {

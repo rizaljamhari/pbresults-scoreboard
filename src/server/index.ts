@@ -12,7 +12,7 @@ import { livePoller } from "./livePoller.js";
 import { operatorTextRuntime } from "./operatorTextRuntime.js";
 import { aiAssistantSecretPath, clientDistDir, logsDir, remoteAccessSecretPath, uploadsDir, websiteSecretPath } from "./runtimePaths.js";
 import { WebsitePublisher, websiteKeyInputSchema, websiteUrlInputSchema } from "./websitePublisher.js";
-import { markResultSynced, recordFinishedMatch } from "./matchLists.js";
+import { forgetSyncedResults, markDeletionSynced, markResultSynced, recordFinishedMatch } from "./matchLists.js";
 import { registerAiRoutes } from "./ai/aiRoutes.js";
 import { createAiSettingsStore } from "./ai/aiSettings.js";
 import { createChatgptAuth } from "./ai/chatgptAuth.js";
@@ -159,6 +159,14 @@ const websitePublisher = new WebsitePublisher({
   },
   markSynced: (listId, gameId, sentAs, stillCurrent) => {
     markResultSynced(listId, gameId, sentAs, stillCurrent);
+    appEventHub.publish("match-lists.changed", [listId]);
+  },
+  markDeletionSynced: (listId, matchId) => {
+    markDeletionSynced(listId, matchId);
+    appEventHub.publish("match-lists.changed", [listId]);
+  },
+  forgetSynced: (listId) => {
+    forgetSyncedResults(listId);
     appEventHub.publish("match-lists.changed", [listId]);
   },
   onChange: () => appEventHub.publish("website.changed")
@@ -624,6 +632,16 @@ app.delete("/api/website/keys/:listId", async (request, reply) => {
   if (onsiteOnly(request, reply)) return reply;
   websitePublisher.removeKey((request.params as { listId: string }).listId);
   return websitePublisher.status();
+});
+// Sends one list's results now, without Publish and without the live score; `all` resends every result.
+app.post("/api/website/keys/:listId/send", async (request, reply) => {
+  const listId = (request.params as { listId: string }).listId;
+  const { all } = z.object({ all: z.boolean().default(false) }).parse(request.body ?? {});
+  try {
+    return await websitePublisher.sendResults(listId, all);
+  } catch (error) {
+    return reply.code(502).send({ message: (error as Error).message });
+  }
 });
 app.put("/api/website/url", async (request, reply) => {
   if (onsiteOnly(request, reply)) return reply;
