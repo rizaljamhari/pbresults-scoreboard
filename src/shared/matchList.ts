@@ -60,6 +60,16 @@ export const matchListSchema = z.object({
   id: z.string().min(1),
   name: z.string().trim().min(1).max(80),
   sourceFileName: z.string().nullable().default(null),
+  /** The day it is for, "YYYY-MM-DD"; the website opens its schedule on that day. */
+  date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable()
+    .default(null),
+  /** Draft: schedule edits are not sent to malaysiapb.com by themselves (Send schedule still sends). New lists start so. */
+  draft: z.boolean().default(true),
+  /** Hash of the schedule as malaysiapb.com last accepted it; any change makes it differ, so it is sent again. */
+  scheduleSentHash: z.string().max(100).nullable().default(null),
   /** Turn groups whose games play back to back (each to its end, in schedule order) instead of taking turns. */
   backToBackGroups: z.array(z.string().max(60)).default([]),
   createdAt: z.string(),
@@ -156,6 +166,19 @@ export type SeriesScore = z.infer<typeof seriesScoreSchema>;
 export type ParsedSchedule = z.infer<typeof parsedScheduleSchema>;
 export type TeamMappingRequest = z.infer<typeof teamMappingRequestSchema>;
 export type MatchBestOf = ScheduledGame["bestOf"];
+/** "YYYY-MM-DD" from an ISO date or a schedule's date line ("Saturday, 12 December 2026"), else null. */
+export function isoDateFrom(text: string): string | null {
+  const value = text.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const match = /(\d{1,2})\s+([a-z]+)\s+(\d{4})$/i.exec(value);
+  if (!match) return null;
+  const month = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"].indexOf(match[2].slice(0, 3).toLowerCase());
+  if (month < 0) return null;
+  return `${match[3]}-${String(month + 1).padStart(2, "0")}-${match[1].padStart(2, "0")}`;
+}
+
+/** What re-importing a schedule file changes, by game title. */
+export type ReimportSummary = { added: string[]; changed: string[]; removed: string[]; keptPlayed: string[]; teamsKept: string[] };
 
 export const defaultMatchListsState: MatchListsState = { activeListId: null, lists: [] };
 

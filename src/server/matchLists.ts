@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  gameTitle,
   isPlaceholderLabel,
   matchListSchema,
   sideStatus,
@@ -7,13 +8,14 @@ import {
   type GameResult,
   type MatchList,
   type MatchListsState,
+  type ReimportSummary,
   type ScheduledGame,
   type ScheduledSide,
   type TeamMappingRequest
 } from "../shared/matchList.js";
 import { listExplicitTeamMatchNames, normalizeTeamName } from "../shared/teamMatching.js";
 import type { TeamRecord } from "../shared/theme.js";
-import type { FinishedMatch, FinishedTeam } from "../shared/website.js";
+import { gamePlays, sideIs, type FinishedMatch, type FinishedTeam } from "../shared/website.js";
 import {
   createTeamRecord,
   getMatchListsState,
@@ -72,17 +74,25 @@ function replaceList(state: MatchListsState, list: MatchList): MatchListsState {
   return { ...state, lists: state.lists.map((item) => (item.id === list.id ? list : item)) };
 }
 
-export function createMatchList(input: { name: string; sourceFileName?: string | null; games: ScheduledGame[] }): MatchList {
+/** keepIds: the games carry stable ids from a schedule file, so a later version of that file updates them in place. */
+export function createMatchList(input: {
+  name: string;
+  sourceFileName?: string | null;
+  games: ScheduledGame[];
+  keepIds?: boolean;
+  date?: string | null;
+}): MatchList {
   const now = new Date().toISOString();
   const list = matchListSchema.parse({
     id: `matches-${randomUUID()}`,
     name: input.name,
     sourceFileName: input.sourceFileName ?? null,
+    date: input.date ?? null,
     createdAt: now,
     updatedAt: now,
     // New ids, so a list made twice from one PDF never shares games.
     games: autoLinkGames(
-      input.games.map((game) => ({ ...game, id: randomUUID() })),
+      input.keepIds ? input.games : input.games.map((game) => ({ ...game, id: randomUUID() })),
       listTeamRecords()
     )
   });
@@ -103,7 +113,10 @@ export function mergeServerResults(current: ScheduledGame[], incoming: Scheduled
   return [...games, ...current.filter((game) => game.result && !incomingIds.has(game.id))];
 }
 
-export function updateMatchList(id: string, input: { name: string; games: ScheduledGame[]; backToBackGroups?: string[] }): MatchList {
+export function updateMatchList(
+  id: string,
+  input: { name: string; games: ScheduledGame[]; backToBackGroups?: string[]; date?: string | null; draft?: boolean }
+): MatchList {
   const state = getMatchListsState();
   const current = requireList(state, id);
   const list = matchListSchema.parse({
@@ -111,10 +124,76 @@ export function updateMatchList(id: string, input: { name: string; games: Schedu
     name: input.name,
     games: mergeServerResults(current.games, input.games),
     backToBackGroups: input.backToBackGroups ?? current.backToBackGroups,
+    date: input.date === undefined ? current.date : input.date,
+    draft: input.draft ?? current.draft,
     updatedAt: new Date().toISOString()
   });
   saveMatchListsState(replaceList(state, list));
   return list;
+}
+
+const scheduleFields = (game: ScheduledGame) =>
+  JSON.stringify([game.gameId, game.gameLabel, game.time, game.minutes, game.division, game.stage, game.kind, game.home.label, game.away.label, game.bestOf, game.notes]);
+
+/**
+ * A newer version of a schedule file over a list made from it, matched by game id. Played games are protected: one the
+ * file drops stays where it was, and one whose teams the file changes keeps its own teams (and result); its other
+ * details (time, number, division, stage) still update. Turn groups and team links are kept while the label holds.
+ */
+export function reimportGames(current: ScheduledGame[], incoming: ScheduledGame[]): { games: ScheduledGame[]; summary: ReimportSummary } {
+  const summary: ReimportSummary = { added: [], changed: [], removed: [], keptPlayed: [], teamsKept: [] };
+  const stored = new Map(current.map((game) => [game.id, game]));
+  const incomingIds = new Set(incoming.map((game) => game.id));
+  const relink = (old: ScheduledSide, next: ScheduledSide) => (sameLabel(old.label, next.label) ? old : next);
+
+  const games = incoming.map((next) => {
+    const old = stored.get(next.id);
+    if (!old) {
+      summary.added.push(gameTitle(next));
+      return next;
+    }
+    const teamsChanged = !sameLabel(old.home.label, next.home.label) || !sameLabel(old.away.label, next.away.label);
+    const keepTeams = Boolean(old.result) && teamsChanged;
+    if (keepTeams) summary.teamsKept.push(gameTitle(old));
+    const merged: ScheduledGame = {
+      ...next,
+      home: keepTeams ? old.home : relink(old.home, next.home),
+      away: keepTeams ? old.away : relink(old.away, next.away),
+      turnGroup: old.turnGroup,
+      result: old.result
+    };
+    if (scheduleFields(merged) !== scheduleFields(old)) summary.changed.push(gameTitle(merged));
+    return merged;
+  });
+
+  // Played games the file no longer has stay, after the game they followed.
+  current.forEach((old, index) => {
+    if (incomingIds.has(old.id)) return;
+    if (!old.result) {
+      summary.removed.push(gameTitle(old));
+      return;
+    }
+    summary.keptPlayed.push(gameTitle(old));
+    const before = current.slice(0, index).reverse().find((game) => games.some((item) => item.id === game.id));
+    games.splice(before ? games.findIndex((item) => item.id === before.id) + 1 : 0, 0, old);
+  });
+  return { games, summary };
+}
+
+/** Applies a newer version of the list's schedule file, or with dryRun only says what it would change. */
+export function reimportMatchList(id: string, input: { games: ScheduledGame[]; sourceFileName?: string | null; dryRun?: boolean }) {
+  const state = getMatchListsState();
+  const current = requireList(state, id);
+  const { games, summary } = reimportGames(current.games, input.games);
+  if (input.dryRun) return { list: current, summary };
+  const list = matchListSchema.parse({
+    ...current,
+    sourceFileName: input.sourceFileName ?? current.sourceFileName,
+    games: autoLinkGames(games, listTeamRecords()),
+    updatedAt: new Date().toISOString()
+  });
+  saveMatchListsState(replaceList(state, list));
+  return { list, summary };
 }
 
 export function deleteMatchList(id: string) {
@@ -174,21 +253,16 @@ export function applyTeamMapping(listId: string, request: TeamMappingRequest): {
   return { list: next, changedTeamIds };
 }
 
-function sideIs(side: ScheduledSide, team: FinishedTeam) {
-  if (side.teamId && team.teamId) return side.teamId === team.teamId;
-  const wanted = normalizeTeamName(team.tabletName);
-  return Boolean(wanted) && [side.label, side.name].some((name) => name.trim() && normalizeTeamName(name) === wanted);
-}
-
 function localTime(iso: string) {
   const date = new Date(iso);
   return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 }
 
 /**
- * Writes a finished match onto a list: over its own earlier result (a correction), else onto the first unplayed game
- * with the same two teams (a schedule entered first), else as a new game at the end, home and away by where the teams
- * started, taking the division and stage of the game before it (filled in as you go).
+ * Writes a finished match onto a list: over its own earlier result (a correction), else onto the game it was matched
+ * to on the deck (match.rowId; "" means none), else onto the first unplayed game with the same two teams, else as a
+ * new game at the end, home and away by where the teams started, taking the division and stage of the game before it
+ * (filled in as you go). A picked game that prints other teams ("Winner G38") takes the match's teams.
  */
 export function applyFinishedMatch(list: MatchList, match: FinishedMatch, newId: () => string): { games: ScheduledGame[]; gameId: string } {
   // A scheduled game may print the teams the other way round; its own home and away win.
@@ -200,13 +274,15 @@ export function applyFinishedMatch(list: MatchList, match: FinishedMatch, newId:
     endedAt: match.endedAt,
     syncedAs: game.result?.syncedAs ?? null
   });
-  const plays = (game: ScheduledGame) => game.kind === "game" && ((sideIs(game.home, match.home) && sideIs(game.away, match.away)) || swapped(game));
-  const target = list.games.find((game) => game.result?.matchId === match.matchId) ?? list.games.find((game) => !game.result && plays(game));
+  const side = (team: FinishedTeam): ScheduledSide => ({ label: team.tabletName.slice(0, 80), teamId: team.teamId, name: "" });
+  const own = list.games.find((game) => game.result?.matchId === match.matchId);
+  const picked = match.rowId ? list.games.find((game) => game.id === match.rowId && game.kind === "game" && !game.result) : undefined;
+  const target = own ?? picked ?? (match.rowId === "" ? undefined : list.games.find((game) => !game.result && gamePlays(game, match.home, match.away)));
   if (target) {
-    return { games: list.games.map((game) => (game.id === target.id ? { ...game, result: resultFor(game) } : game)), gameId: target.id };
+    const filled = gamePlays(target, match.home, match.away) ? target : { ...target, home: side(match.home), away: side(match.away) };
+    return { games: list.games.map((game) => (game.id === target.id ? { ...filled, result: resultFor(filled) } : game)), gameId: target.id };
   }
   const previous = [...list.games].reverse().find((game) => game.kind === "game");
-  const side = (team: FinishedTeam): ScheduledSide => ({ label: team.tabletName.slice(0, 80), teamId: team.teamId, name: "" });
   const game = scheduledGameSchema.parse({
     id: newId(),
     gameId: Math.max(0, ...list.games.map((item) => item.gameId ?? 0)) + 1,
@@ -239,7 +315,9 @@ export function recordFinishedMatch(match: FinishedMatch): MatchList {
   let list = state.activeListId ? state.lists.find((item) => item.id === state.activeListId) : undefined;
   if (!list) {
     const day = new Date(match.endedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-    list = createMatchList({ name: `Results ${day}`, games: [] });
+    const local = new Date(match.endedAt);
+    const date = `${local.getFullYear()}-${String(local.getMonth() + 1).padStart(2, "0")}-${String(local.getDate()).padStart(2, "0")}`;
+    list = createMatchList({ name: `Results ${day}`, games: [], date });
     state = setActiveMatchList(list.id);
   }
   const { games } = applyFinishedMatch(list, match, randomUUID);
@@ -309,11 +387,23 @@ export function markDeletionSynced(listId: string, matchId: string) {
   saveMatchListsState(replaceList(state, { ...list, deletedResults: list.deletedResults.filter((item) => item.matchId !== matchId) }));
 }
 
+/** The website accepted this version of the list's schedule. */
+export function markScheduleSynced(listId: string, hash: string) {
+  const state = getMatchListsState();
+  const list = state.lists.find((item) => item.id === listId);
+  if (!list || list.scheduleSentHash === hash) return;
+  saveMatchListsState(replaceList(state, { ...list, scheduleSentHash: hash }));
+}
+
 /** Everything in the list is sent again, e.g. after results were changed or removed on the website. */
 export function forgetSyncedResults(listId: string) {
   const state = getMatchListsState();
   const list = requireList(state, listId);
   saveMatchListsState(
-    replaceList(state, { ...list, games: list.games.map((game) => (game.result ? { ...game, result: { ...game.result, syncedAs: null } } : game)) })
+    replaceList(state, {
+      ...list,
+      scheduleSentHash: null,
+      games: list.games.map((game) => (game.result ? { ...game, result: { ...game.result, syncedAs: null } } : game))
+    })
   );
 }

@@ -5,13 +5,15 @@ import { api } from "../api";
 import { confirmAction } from "../confirm";
 import { useWebsiteStatus } from "../hooks";
 import { showToast } from "../toast";
-import { Button, Chip } from "./admin/kit";
+import type { MatchList } from "../../shared/matchList";
+import { Button, Chip, Switch } from "./admin/kit";
 
 /**
  * A match list's malaysiapb.com push key: created on the event's admin page there, it decides which event this list's
  * live scores and results go to. Day lists of one event can share a key. Saved on this computer only, outside exports.
  */
-export function WebsiteKeyControl({ listId, listName }: { listId: string; listName: string }) {
+export function WebsiteKeyControl({ list, onDraft }: { list: MatchList; onDraft: (draft: boolean) => void }) {
+  const { id: listId, name: listName } = list;
   const status = useWebsiteStatus();
   const [pushKey, setPushKey] = useState("");
   const [url, setUrl] = useState<string | null>(null);
@@ -69,6 +71,46 @@ export function WebsiteKeyControl({ listId, listName }: { listId: string; listNa
     }
   }
 
+  async function sendSchedule() {
+    const games = list.games.filter((game) => game.kind === "game");
+    const ok = await confirmAction({
+      title: `Send the schedule of “${listName}”?`,
+      message: `${games.length} games (${games.filter((game) => !game.result).length} still to play) replace malaysiapb.com's copy of this schedule. Results there stay as they are.${list.draft ? " The list stays a draft: later changes wait for the next send." : ""}`,
+      confirmLabel: "Send schedule"
+    });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      const { sent } = await api.sendWebsiteSchedule(listId);
+      showToast({ kind: "success", message: sent ? "Sent the schedule to malaysiapb.com." : "malaysiapb.com already has this schedule." });
+    } catch (error) {
+      showToast({ kind: "error", message: error instanceof Error ? error.message : "Couldn't send the schedule." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function setDraft(draft: boolean) {
+    if (!draft) {
+      const ok = await confirmAction({
+        title: `Publish the schedule of “${listName}”?`,
+        message: "It goes on the event page on malaysiapb.com now, and every later change to this list follows by itself.",
+        confirmLabel: "Publish schedule"
+      });
+      if (!ok) return;
+    }
+    onDraft(draft);
+  }
+
+  const scheduleUnsent = status.data.unsentSchedules.includes(listId);
+  const scheduleText = list.draft
+    ? scheduleUnsent
+      ? "Draft: changes stay here until you send them or turn Draft off."
+      : "Draft: malaysiapb.com has the latest version."
+    : scheduleUnsent
+      ? "Sending changes to malaysiapb.com…"
+      : "On malaysiapb.com and up to date. Changes go by themselves.";
+
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Enter") {
       event.preventDefault();
@@ -116,6 +158,25 @@ export function WebsiteKeyControl({ listId, listName }: { listId: string; listNa
               </Button>
             ) : null}
           </div>
+          {hint && list.games.length ? (
+            <div style={{ display: "grid", gap: 6 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <b style={{ flex: 1 }}>Schedule</b>
+                <span className="pba-hint">Draft</span>
+                <Switch checked={list.draft} onChange={(draft) => void setDraft(draft)} label="Draft" disabled={busy} />
+              </div>
+              <p className="pba-hint" role="status">
+                {scheduleText}
+              </p>
+              {scheduleUnsent ? (
+                <div className="pba-feed-pop-actions">
+                  <Button disabled={busy} onClick={() => void sendSchedule()}>
+                    Send schedule
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
           {hint ? (
             <>
               <p className="pba-hint">

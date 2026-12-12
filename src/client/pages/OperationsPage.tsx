@@ -46,6 +46,7 @@ import { searchTeams } from "./teamSearch";
 import { ManualMatchPanel } from "./ManualMatchPanel";
 import { PitsideControls } from "./PitsideControls";
 import { WebsitePublishControl } from "../components/WebsitePublishControl";
+import { NowPlayingControl } from "../components/NowPlayingControl";
 
 type WarningItem = {
   severity: "critical" | "warning" | "info";
@@ -1494,6 +1495,7 @@ export function OperationsPage() {
           </Popover.Portal>
         </Popover.Root>
         <WebsitePublishControl />
+        <NowPlayingControl />
         {settings.data.reduceMotion ? (
           <Chip tone="warning" title="The overlay cuts instead of animating. Turn it off from the ⋯ menu.">
             <Waves aria-hidden />

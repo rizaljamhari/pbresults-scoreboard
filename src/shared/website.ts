@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { matchTeamName } from "./teamMatching.js";
-import { gameNumberText, type ScheduledGame, type ScheduledSide } from "./matchList.js";
+import { matchTeamName, normalizeTeamName } from "./teamMatching.js";
+import { gameNumberText, isPlaceholderLabel, type MatchList, type ScheduledGame, type ScheduledSide } from "./matchList.js";
 import type { NormalizedLiveState, TeamMatchResult, TeamRecord } from "./theme.js";
 
 /**
@@ -13,7 +13,8 @@ export const DEFAULT_WEBSITE_URL = "https://malaysiapb.com";
 
 export type WebsiteTimer = { value: number; running: boolean };
 export type WebsiteTeam = { name: string; tabletName: string; score: number };
-export type WebsitePair = { matchId: string; left: WebsiteTeam; right: WebsiteTeam };
+/** gameId: the scheduled game this pair is playing, when it is on the schedule. */
+export type WebsitePair = { matchId: string; left: WebsiteTeam; right: WebsiteTeam; gameId?: string };
 export type WebsiteLiveState = {
   /** GAME or BREAK. */
   phase: string;
@@ -26,13 +27,45 @@ export type WebsiteLiveState = {
   main: WebsitePair | null;
   second: WebsitePair | null;
 };
-export type WebsiteResult = { matchId: string; left: WebsiteTeam; right: WebsiteTeam; endedAt: string; division: string; stage: string; gameNumber: string | null };
+/** gameId: the scheduled game (match list row id) the result belongs to; the site takes that game off the schedule. */
+export type WebsiteResult = {
+  matchId: string;
+  left: WebsiteTeam;
+  right: WebsiteTeam;
+  endedAt: string;
+  division: string;
+  stage: string;
+  gameNumber: string | null;
+  gameId: string;
+};
+/** A side of a scheduled game: the team, or null with a label when it is not known yet ("Winner G38"). */
+export type WebsiteScheduleTeam = { name: string; tabletName: string };
+export type WebsiteScheduleGame = {
+  gameId: string;
+  gameNumber: string | null;
+  /** Local time, 24-hour "HH:MM", or "". */
+  time: string;
+  kind: "game" | "break";
+  division: string;
+  stage: string;
+  home: WebsiteScheduleTeam | null;
+  homeLabel: string;
+  away: WebsiteScheduleTeam | null;
+  awayLabel: string;
+  bestOf: 1 | 3 | 5;
+  notes: string;
+};
+/** One match list's schedule; it replaces the site's copy of that schedule (scheduleId = list id). */
+export type WebsiteSchedule = { scheduleId: string; name: string; date: string | null; games: WebsiteScheduleGame[] };
 export type WebsitePush =
   | { v: 1; kind: "state"; seq: number; sentAt: string; state: WebsiteLiveState; raw: unknown }
   | { v: 1; kind: "result"; seq: number; sentAt: string; result: WebsiteResult }
   | { v: 1; kind: "offline"; seq: number; sentAt: string }
   /** A result removed on the scoreboard: the site deletes it. Deleting one it does not have is fine. */
-  | { v: 1; kind: "result-deleted"; seq: number; sentAt: string; matchId: string };
+  | { v: 1; kind: "result-deleted"; seq: number; sentAt: string; matchId: string }
+  | ({ v: 1; kind: "schedule"; seq: number; sentAt: string } & WebsiteSchedule)
+  /** A match list deleted here: the site removes its schedule; results stay. */
+  | { v: 1; kind: "schedule-deleted"; seq: number; sentAt: string; scheduleId: string };
 
 export const websiteStatusSchema = z.object({
   /** The operator's Publish switch. Off at every start. */
@@ -51,7 +84,23 @@ export const websiteStatusSchema = z.object({
   connection: z.enum(["off", "waiting", "ok", "error"]),
   lastError: z.string().nullable(),
   /** Stored results the site has not accepted in their current form. */
-  unsentResults: z.number().int().nonnegative()
+  unsentResults: z.number().int().nonnegative(),
+  /** Lists (with a key) whose current schedule the site does not have, drafts included. */
+  unsentSchedules: z.array(z.string()).default([]),
+  /** The pairs on the deck and the active list's game each one is playing (rowId "" = not on the schedule). */
+  deck: z
+    .array(
+      z.object({
+        matchId: z.string(),
+        home: z.string(),
+        away: z.string(),
+        rowId: z.string().nullable(),
+        title: z.string().nullable(),
+        /** False when the operator picked the game. */
+        auto: z.boolean()
+      })
+    )
+    .default([])
 });
 export type WebsiteStatus = z.infer<typeof websiteStatusSchema>;
 
@@ -120,7 +169,9 @@ export function deckPairs(live: NormalizedLiveState): [string | null, string | n
   return [main, second];
 }
 
-export function buildWebsiteState(live: NormalizedLiveState, ids: MatchIds, teams: TeamRecord[]): WebsiteLiveState {
+/** rows: the scheduled game each pair on the deck is playing, by match id. */
+export function buildWebsiteState(live: NormalizedLiveState, ids: MatchIds, teams: TeamRecord[], rows: Map<string, string> = new Map()): WebsiteLiveState {
+  const gameId = (matchId: string) => (rows.get(matchId) ? { gameId: rows.get(matchId) } : {});
   const [mainKey, secondKey] = deckPairs(live);
   const mainId = ids.get(mainKey);
   const secondId = ids.get(secondKey);
@@ -136,7 +187,8 @@ export function buildWebsiteState(live: NormalizedLiveState, ids: MatchIds, team
       ? {
           matchId: mainId,
           left: team(live.displayLeftTeamMatch.inputName, live.displayLeftTeam.score, live.displayLeftTeamMatch),
-          right: team(live.displayRightTeamMatch.inputName, live.displayRightTeam.score, live.displayRightTeamMatch)
+          right: team(live.displayRightTeamMatch.inputName, live.displayRightTeam.score, live.displayRightTeamMatch),
+          ...gameId(mainId)
         }
       : null,
     second:
@@ -144,7 +196,8 @@ export function buildWebsiteState(live: NormalizedLiveState, ids: MatchIds, team
         ? {
             matchId: secondId,
             left: team(second[0].name, second[0].score, matchTeamName(second[0].name, teams)),
-            right: team(second[1].name, second[1].score, matchTeamName(second[1].name, teams))
+            right: team(second[1].name, second[1].score, matchTeamName(second[1].name, teams)),
+            ...gameId(secondId)
           }
         : null
   };
@@ -155,9 +208,62 @@ export function buildWebsiteState(live: NormalizedLiveState, ids: MatchIds, team
  * switch every point and the feed lists teams in screen order, so with `sidesSwitched` the home team is on the right.
  */
 export type FinishedTeam = { tabletName: string; teamId: string | null; score: number };
+/**
+ * A schedule side is this team: the registry team when both have one, else the name. The tablet cuts names to 8
+ * characters, so an 8-character tablet name also matches a longer printed name that starts with it.
+ */
+export function sideIs(side: ScheduledSide, team: Pick<FinishedTeam, "tabletName" | "teamId">) {
+  if (side.teamId && team.teamId) return side.teamId === team.teamId;
+  const wanted = normalizeTeamName(team.tabletName);
+  if (!wanted) return false;
+  const cut = team.tabletName.trim().length >= 8;
+  return [side.label, side.name].some((name) => {
+    const printed = normalizeTeamName(name);
+    return Boolean(printed) && (printed === wanted || (cut && printed.startsWith(wanted)));
+  });
+}
+
+/** The game plays these two teams, either way round. */
+export function gamePlays(game: ScheduledGame, a: Pick<FinishedTeam, "tabletName" | "teamId">, b: Pick<FinishedTeam, "tabletName" | "teamId">) {
+  return game.kind === "game" && ((sideIs(game.home, a) && sideIs(game.away, b)) || (sideIs(game.home, b) && sideIs(game.away, a)));
+}
+
+/** The first unplayed game in schedule order for these teams that no other pair on the deck has. */
+export function scheduledRowFor(list: MatchList, a: Pick<FinishedTeam, "tabletName" | "teamId">, b: Pick<FinishedTeam, "tabletName" | "teamId">, taken: Set<string>) {
+  return list.games.find((game) => !game.result && !taken.has(game.id) && gamePlays(game, a, b)) ?? null;
+}
+
+export type DeckPair = { matchId: string; a: FinishedTeam; b: FinishedTeam };
+
+/** The named pairs on the deck now, main first, with their teams resolved against the registry. */
+export function deckTeams(live: NormalizedLiveState, ids: MatchIds, teams: TeamRecord[]): DeckPair[] {
+  const [mainKey, secondKey] = deckPairs(live);
+  const pairs: DeckPair[] = [];
+  const resolved = (match: TeamMatchResult | null, name: string): FinishedTeam => ({
+    tabletName: name.trim(),
+    teamId: match?.status === "matched" ? (match.team?.id ?? null) : null,
+    score: 0
+  });
+  const mainId = ids.get(mainKey);
+  if (mainId) {
+    pairs.push({
+      matchId: mainId,
+      a: resolved(live.displayLeftTeamMatch, live.displayLeftTeamMatch.inputName),
+      b: resolved(live.displayRightTeamMatch, live.displayRightTeamMatch.inputName)
+    });
+  }
+  const secondId = ids.get(secondKey);
+  if (secondId && Array.isArray(live.secondGame) && live.secondGame.length >= 2) {
+    const [x, y] = live.secondGame;
+    pairs.push({ matchId: secondId, a: resolved(matchTeamName(x.name, teams), x.name), b: resolved(matchTeamName(y.name, teams), y.name) });
+  }
+  return pairs;
+}
+
 /** Where the match sat on its deck: slot 1 played first, 2 is the other pair; partnerMatchId is that other pair. */
 export type FinishedDeck = { slot: 1 | 2; partnerMatchId: string | null };
-export type FinishedMatch = { matchId: string; home: FinishedTeam; away: FinishedTeam; endedAt: string; deck?: FinishedDeck };
+/** rowId: the game it was matched to on the deck; "" when it is not on the schedule; absent to look it up when written. */
+export type FinishedMatch = { matchId: string; home: FinishedTeam; away: FinishedTeam; endedAt: string; deck?: FinishedDeck; rowId?: string };
 
 export function finishedMatch(live: NormalizedLiveState, ids: MatchIds, endedAt: string): FinishedMatch | null {
   const [mainKey, secondKey] = deckPairs(live);
@@ -177,13 +283,61 @@ export function finishedMatch(live: NormalizedLiveState, ids: MatchIds, endedAt:
 /** The game's result as the website takes it, or null when it has none (or no team names to show). */
 export function websiteResultFor(game: ScheduledGame, teams: TeamRecord[]): WebsiteResult | null {
   if (!game.result) return null;
-  const side = (s: ScheduledSide, score: number): WebsiteTeam => {
-    const team = s.teamId ? teams.find((item) => item.id === s.teamId) : null;
-    return { name: (team?.canonicalName.trim() || s.name.trim() || s.label.trim()).slice(0, 160), tabletName: s.label.trim().slice(0, 40), score };
-  };
-  const left = side(game.home, game.result.home);
-  const right = side(game.away, game.result.away);
+  const left = { ...scheduleTeam(game.home, teams), score: game.result.home };
+  const right = { ...scheduleTeam(game.away, teams), score: game.result.away };
   if (!left.name || !right.name) return null;
-  return { matchId: game.result.matchId, left, right, endedAt: game.result.endedAt, division: game.division.trim(), stage: game.stage.trim(),
-    gameNumber: gameNumberText(game) || null };
+  return {
+    matchId: game.result.matchId,
+    left,
+    right,
+    endedAt: game.result.endedAt,
+    division: game.division.trim(),
+    stage: game.stage.trim(),
+    gameNumber: gameNumberText(game) || null,
+    gameId: game.id
+  };
+}
+
+/** The registry's full name helps the site find the team; the printed (or tablet) name is the fallback. */
+function scheduleTeam(side: ScheduledSide, teams: TeamRecord[]): WebsiteScheduleTeam {
+  const team = side.teamId ? teams.find((item) => item.id === side.teamId) : null;
+  return { name: (team?.canonicalName.trim() || side.name.trim() || side.label.trim()).slice(0, 160), tabletName: side.label.trim().slice(0, 40) };
+}
+
+/** "9:05" → "09:05"; anything that is not a 24-hour time → "". */
+function scheduleTime(text: string) {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(text.trim());
+  return match && Number(match[1]) < 24 && Number(match[2]) < 60 ? `${match[1].padStart(2, "0")}:${match[2]}` : "";
+}
+
+/** The list's schedule as the website takes it: every row in order, played ones too (their results move them). */
+export function websiteScheduleFor(list: MatchList, teams: TeamRecord[]): WebsiteSchedule {
+  const side = (s: ScheduledSide) => {
+    const known = !isPlaceholderLabel(s.label) && (s.teamId || s.name.trim() || s.label.trim());
+    return known ? { team: scheduleTeam(s, teams), label: "" } : { team: null, label: s.label.trim().slice(0, 60) };
+  };
+  return {
+    scheduleId: list.id,
+    name: list.name.slice(0, 80),
+    date: list.date,
+    games: list.games.map((game) => {
+      const isGame = game.kind === "game";
+      const home = isGame ? side(game.home) : { team: null, label: "" };
+      const away = isGame ? side(game.away) : { team: null, label: "" };
+      return {
+        gameId: game.id,
+        gameNumber: isGame ? gameNumberText(game) || null : null,
+        time: scheduleTime(game.time),
+        kind: game.kind,
+        division: game.division.trim(),
+        stage: game.stage.trim(),
+        home: home.team,
+        homeLabel: home.label,
+        away: away.team,
+        awayLabel: away.label,
+        bestOf: game.bestOf,
+        notes: game.notes.trim().slice(0, 200)
+      };
+    })
+  };
 }

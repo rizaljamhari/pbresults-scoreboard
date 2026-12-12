@@ -12,7 +12,7 @@ import { livePoller } from "./livePoller.js";
 import { operatorTextRuntime } from "./operatorTextRuntime.js";
 import { aiAssistantSecretPath, clientDistDir, logsDir, remoteAccessSecretPath, uploadsDir, websiteSecretPath } from "./runtimePaths.js";
 import { WebsitePublisher, websiteKeyInputSchema, websiteUrlInputSchema } from "./websitePublisher.js";
-import { forgetSyncedResults, markDeletionSynced, markResultSynced, recordFinishedMatch } from "./matchLists.js";
+import { forgetSyncedResults, markDeletionSynced, markResultSynced, markScheduleSynced, recordFinishedMatch } from "./matchLists.js";
 import { registerAiRoutes } from "./ai/aiRoutes.js";
 import { createAiSettingsStore } from "./ai/aiSettings.js";
 import { createChatgptAuth } from "./ai/chatgptAuth.js";
@@ -165,11 +165,16 @@ const websitePublisher = new WebsitePublisher({
     markDeletionSynced(listId, matchId);
     appEventHub.publish("match-lists.changed", [listId]);
   },
+  markScheduleSynced: (listId, hash) => {
+    markScheduleSynced(listId, hash);
+    appEventHub.publish("match-lists.changed", [listId]);
+  },
   forgetSynced: (listId) => {
     forgetSyncedResults(listId);
     appEventHub.publish("match-lists.changed", [listId]);
   },
-  onChange: () => appEventHub.publish("website.changed")
+  onChange: () => appEventHub.publish("website.changed"),
+  loadedRow: () => (manualScoring() ? (manualMatch.getView().schedule?.gameKey ?? null) : null)
 });
 const unsubscribeLiveEventBridge = livePoller.subscribe(({ normalized, raw }) => {
   if (manualScoring()) return;
@@ -617,6 +622,17 @@ app.post("/api/live/poll/stop", async () => {
 });
 // malaysiapb.com live scores. Keys are secrets: only this computer may change them, not remote access.
 app.get("/api/website", async () => websitePublisher.status());
+// The game a pair on the deck is playing: { rowId: string } picks one ("" = not on the schedule), null matches again.
+app.put("/api/website/deck/:matchId", async (request, reply) => {
+  const parsed = z.object({ rowId: z.string().max(100).nullable() }).safeParse(request.body);
+  if (!parsed.success) return reply.code(400).send({ message: "Invalid game" });
+  try {
+    websitePublisher.pickRow((request.params as { matchId: string }).matchId, parsed.data.rowId);
+  } catch (error) {
+    return reply.code(409).send({ message: (error as Error).message });
+  }
+  return websitePublisher.status();
+});
 const onsiteOnly = (request: FastifyRequest, reply: FastifyReply) =>
   isOnsiteRequest(request) ? false : (reply.code(403).send({ message: "Change malaysiapb.com push keys on the scoreboard computer." }), true);
 app.put("/api/website/keys/:listId", async (request, reply) => {
@@ -639,6 +655,14 @@ app.post("/api/website/keys/:listId/send", async (request, reply) => {
   const { all } = z.object({ all: z.boolean().default(false) }).parse(request.body ?? {});
   try {
     return await websitePublisher.sendResults(listId, all);
+  } catch (error) {
+    return reply.code(502).send({ message: (error as Error).message });
+  }
+});
+// Sends one list's schedule now, draft or not.
+app.post("/api/website/keys/:listId/schedule", async (request, reply) => {
+  try {
+    return await websitePublisher.sendSchedule((request.params as { listId: string }).listId);
   } catch (error) {
     return reply.code(502).send({ message: (error as Error).message });
   }
@@ -1027,8 +1051,11 @@ app.post("/api/themes/import", async (request, reply) => {
 registerMatchListRoutes(app, {
   hub: appEventHub,
   onTeamsChanged: () => livePoller.reconfigure(),
-  onListsChanged: () => websitePublisher.listsChanged()
+  onListsChanged: () => websitePublisher.listsChanged(),
+  onListDeleted: (list) => websitePublisher.listDeleted(list)
 });
+// Schedules changed while the server was off (or never sent) go out now.
+websitePublisher.listsChanged();
 
 registerAssetRoutes(app, {
   hub: appEventHub,

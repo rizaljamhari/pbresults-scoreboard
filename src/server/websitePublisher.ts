@@ -1,7 +1,7 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import { z } from "zod";
-import type { MatchListsState, ScheduledGame } from "../shared/matchList.js";
+import { gameTitle, listDivisions, type MatchList, type MatchListsState, type ScheduledGame } from "../shared/matchList.js";
 import type { NormalizedLiveState, TeamRecord } from "../shared/theme.js";
 import {
   DEFAULT_WEBSITE_URL,
@@ -9,8 +9,11 @@ import {
   buildWebsiteState,
   completedMatchToken,
   deckPairs,
+  deckTeams,
   finishedMatch,
+  scheduledRowFor,
   websiteResultFor,
+  websiteScheduleFor,
   type FinishedMatch,
   type WebsitePush,
   type WebsiteStatus
@@ -67,9 +70,13 @@ type Options = {
   markSynced: (listId: string, gameId: string, sentAs: string, stillCurrent: (game: ScheduledGame) => boolean) => void;
   /** The site deleted a removed result. */
   markDeletionSynced: (listId: string, matchId: string) => void;
+  /** The site accepted this version of a list's schedule (its hash). */
+  markScheduleSynced: (listId: string, hash: string) => void;
   /** Mark a list's results as not sent, so all of them go again. */
   forgetSynced: (listId: string) => void;
   onChange: (status: WebsiteStatus) => void;
+  /** The active list's game manual scoring has loaded, if any: the main pair is playing it. */
+  loadedRow?: () => string | null;
   fetch?: typeof fetch;
   now?: () => number;
   newId?: () => string;
@@ -94,6 +101,8 @@ export class WebsitePublisher {
   private syncing = false;
   private syncAgain = false;
   private lastStatusText = "";
+  /** The operator's choice of game for a pair on the deck, by match id ("" = not on the schedule). */
+  private picks = new Map<string, string>();
 
   constructor(private readonly options: Options) {
     this.config = readWebsiteConfig(options.filePath);
@@ -115,8 +124,59 @@ export class WebsitePublisher {
       url: this.config.url,
       connection: this.connection,
       lastError: this.lastError,
-      unsentResults: this.unsent().length
+      unsentResults: this.unsent().filter((item) => item.kind !== "schedule").length,
+      unsentSchedules: this.unsent(undefined, true)
+        .filter((item) => item.kind === "schedule")
+        .map((item) => item.listId),
+      deck: this.deck()
     };
+  }
+
+  /** The operator picks the game a pair on the deck is playing: a row id, "" for none, or null to match it again. */
+  pickRow(matchId: string, rowId: string | null) {
+    if (!this.deck().some((entry) => entry.matchId === matchId)) throw new Error("That pair is no longer on the deck.");
+    if (rowId === null) this.picks.delete(matchId);
+    else this.picks.set(matchId, rowId);
+    this.emit();
+  }
+
+  /**
+   * Each pair on the deck with the active list's game it is playing: the operator's pick, else the game manual scoring
+   * loaded (main pair), else the game it already has a result on (a best-of between sets), else the first unplayed
+   * game in schedule order with these teams that the other pair has not got.
+   */
+  private deck(): WebsiteStatus["deck"] {
+    const live = this.latest?.live;
+    if (!live || live.sourceStatus !== "ok") return [];
+    const lists = this.options.getLists();
+    const list = lists.lists.find((item) => item.id === lists.activeListId) ?? null;
+    const pairs = deckTeams(live, this.ids, this.options.getTeams());
+    const rows = new Map<string, { rowId: string | null; auto: boolean }>();
+    const taken = new Set<string>();
+    const claim = (matchId: string, rowId: string | null, auto: boolean) => {
+      rows.set(matchId, { rowId, auto });
+      if (rowId) taken.add(rowId);
+    };
+    for (const pair of pairs) {
+      const pick = this.picks.get(pair.matchId);
+      if (pick !== undefined) claim(pair.matchId, pick, false);
+    }
+    const loaded = this.options.loadedRow?.() ?? null;
+    if (loaded && pairs[0] && !rows.has(pairs[0].matchId) && !taken.has(loaded)) claim(pairs[0].matchId, loaded, true);
+    for (const pair of pairs) {
+      if (rows.has(pair.matchId)) continue;
+      const own = list?.games.find((game) => game.result?.matchId === pair.matchId);
+      if (own) claim(pair.matchId, own.id, true);
+    }
+    for (const pair of pairs) {
+      if (!rows.has(pair.matchId)) claim(pair.matchId, (list && scheduledRowFor(list, pair.a, pair.b, taken)?.id) ?? null, true);
+    }
+    const divided = list ? listDivisions(list).length > 1 : false;
+    return pairs.map((pair) => {
+      const { rowId, auto } = rows.get(pair.matchId)!;
+      const game = rowId ? list?.games.find((item) => item.id === rowId) : undefined;
+      return { matchId: pair.matchId, home: pair.a.tabletName, away: pair.b.tabletName, rowId, title: game ? gameTitle(game, divided) : null, auto };
+    });
   }
 
   saveKey(listId: string, pushKey: string) {
@@ -176,8 +236,11 @@ export class WebsitePublisher {
     this.latest = { live, raw };
     if (live.sourceStatus !== "ok") return;
     this.ids.update(deckPairs(live));
+    const onDeck = new Set(deckPairs(live).map((key) => this.ids.get(key)));
+    for (const matchId of this.picks.keys()) if (!onDeck.has(matchId)) this.picks.delete(matchId);
     this.detectResult(live);
     this.pushLatest();
+    this.emit();
   }
 
   /** Match lists changed (an edit, a new active list): send what the site does not have yet. */
@@ -198,7 +261,8 @@ export class WebsitePublisher {
     if (!token || first) return;
     const match = finishedMatch(live, this.ids, this.iso());
     if (!match) return;
-    this.options.onFinished(match);
+    const rowId = this.deck().find((entry) => entry.matchId === match.matchId)?.rowId;
+    this.options.onFinished(rowId === null || rowId === undefined ? match : { ...match, rowId });
     this.listsChanged();
   }
 
@@ -225,7 +289,8 @@ export class WebsitePublisher {
       return;
     }
     const { live, raw } = this.latest;
-    const state = buildWebsiteState(live, this.ids, this.options.getTeams());
+    const rows = new Map(this.deck().flatMap((entry) => (entry.rowId ? [[entry.matchId, entry.rowId] as const] : [])));
+    const state = buildWebsiteState(live, this.ids, this.options.getTeams(), rows);
     const text = JSON.stringify(state);
     if (!heartbeat && text === this.lastSentText) return;
     this.sending = true;
@@ -249,22 +314,49 @@ export class WebsitePublisher {
   }
 
   /**
-   * What the site does not have yet, in lists with a key (or just `onlyListId`): results whose current form it has not
-   * accepted, then results removed here.
+   * What the site does not have yet, in lists with a key (or just `onlyListId`): the schedule when it changed and the
+   * list is not a draft (or `drafts` too), then results whose current form it has not accepted, then results removed
+   * here. The schedule goes first so the site knows a game before its result.
    */
-  private unsent(onlyListId?: string) {
+  private unsent(onlyListId?: string, drafts = false) {
     const teams = this.options.getTeams();
     return this.options.getLists().lists.flatMap((list) => {
       const key = this.config.keys[list.id];
       if (!key || (onlyListId && list.id !== onlyListId)) return [];
+      const schedule = websiteScheduleFor(list, teams);
+      const hash = scheduleHash(schedule);
+      const schedules =
+        list.games.length && hash !== list.scheduleSentHash && (drafts || !list.draft) ? [{ kind: "schedule" as const, listId: list.id, key, schedule, hash }] : [];
       const results = list.games.flatMap((game) => {
         const result = websiteResultFor(game, teams);
         const text = result ? JSON.stringify(result) : null;
         return result && text !== game.result?.syncedAs ? [{ kind: "result" as const, listId: list.id, gameId: game.id, key, result, text: text! }] : [];
       });
       const deletions = list.deletedResults.map((item) => ({ kind: "delete" as const, listId: list.id, key, matchId: item.matchId }));
-      return [...results, ...deletions];
+      return [...schedules, ...results, ...deletions];
     });
+  }
+
+  /** Sends one list's schedule now, draft or not, replacing the site's copy. */
+  async sendSchedule(listId: string): Promise<{ sent: boolean }> {
+    if (!this.config.keys[listId]) throw new Error("This list has no malaysiapb.com push key.");
+    const item = this.unsent(listId, true).find((entry) => entry.kind === "schedule");
+    try {
+      if (item) await this.sendItem(item);
+    } finally {
+      this.emit();
+    }
+    return { sent: Boolean(item) };
+  }
+
+  /** A match list is being deleted: the site drops its schedule (results stay there), and its key is forgotten. */
+  listDeleted(list: MatchList) {
+    const key = this.config.keys[list.id];
+    if (!key) return;
+    if (list.scheduleSentHash) {
+      void this.post({ v: 1, kind: "schedule-deleted", seq: ++this.seq, sentAt: this.iso(), scheduleId: list.id }, key).catch(() => undefined);
+    }
+    this.removeKey(list.id);
   }
 
   /**
@@ -287,7 +379,10 @@ export class WebsitePublisher {
   }
 
   private async sendItem(item: ReturnType<WebsitePublisher["unsent"]>[number]) {
-    if (item.kind === "result") {
+    if (item.kind === "schedule") {
+      await this.post({ v: 1, kind: "schedule", seq: ++this.seq, sentAt: this.iso(), ...item.schedule }, item.key);
+      this.options.markScheduleSynced(item.listId, item.hash);
+    } else if (item.kind === "result") {
       await this.post({ v: 1, kind: "result", seq: ++this.seq, sentAt: this.iso(), result: item.result }, item.key);
       this.options.markSynced(item.listId, item.gameId, item.text, (game) => JSON.stringify(websiteResultFor(game, this.options.getTeams())) === item.text);
     } else {
@@ -296,21 +391,21 @@ export class WebsitePublisher {
     }
   }
 
+  /** Sends what the site lacks: schedules always (unless drafts), results and deletions only while publishing. */
   private async syncResults() {
-    if (!this.publishing) return;
     if (this.syncing) {
       this.syncAgain = true;
       return;
     }
     this.syncing = true;
     try {
-      for (const item of this.unsent()) {
+      for (const item of this.unsent().filter((entry) => this.publishing || entry.kind === "schedule")) {
         await this.sendItem(item);
         this.emit();
       }
     } catch (error) {
       this.setConnection("error", (error as Error).message);
-      if (this.publishing && !this.retryId) {
+      if (!this.retryId) {
         this.retryId = setTimeout(() => {
           this.retryId = null;
           void this.syncResults();
@@ -378,4 +473,8 @@ export class WebsitePublisher {
   private now() {
     return (this.options.now ?? Date.now)();
   }
+}
+
+function scheduleHash(schedule: unknown) {
+  return createHash("sha256").update(JSON.stringify(schedule)).digest("hex");
 }

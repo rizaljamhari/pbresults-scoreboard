@@ -86,7 +86,7 @@ describe("WebsitePublisher", () => {
     // Lists in memory; a finished match becomes a game on the active list, as the server's recorder does.
     const lists: MatchListsState = {
       activeListId: "day1",
-      lists: [{ id: "day1", name: "Day 1", sourceFileName: null, backToBackGroups: [], createdAt: "", updatedAt: "", games: [], deletedResults: [] }]
+      lists: [{ id: "day1", name: "Day 1", sourceFileName: null, date: null, draft: true, scheduleSentHash: null, backToBackGroups: [], createdAt: "", updatedAt: "", games: [], deletedResults: [] }]
     };
     let n = 0;
     const publisher = new WebsitePublisher({
@@ -110,6 +110,9 @@ describe("WebsitePublisher", () => {
       markDeletionSynced: (_listId, matchId) => {
         lists.lists[0].deletedResults = lists.lists[0].deletedResults.filter((item) => item.matchId !== matchId);
       },
+      markScheduleSynced: (_listId, hash) => {
+        lists.lists[0].scheduleSentHash = hash;
+      },
       forgetSynced: () => {
         for (const game of lists.lists[0].games) if (game.result) game.result.syncedAs = null;
       },
@@ -124,6 +127,91 @@ describe("WebsitePublisher", () => {
     for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 0));
   };
   const kinds = (pushes: Array<{ push: WebsitePush }>) => pushes.map((item) => item.push.kind);
+
+  it("matches each pair on the deck to its next unplayed game, and lets the operator pick another", () => {
+    const { publisher, lists } = setup();
+    const row = (id: string, home: string, away: string, gameId: number) => scheduledGameSchema.parse({ id, gameId, home: { label: home }, away: { label: away } });
+    lists.lists[0].games = [row("g1", "ALPHA", "BRAVO", 1), row("g2", "CHARLIE", "DELTA", 2), row("g3", "BRAVO", "ALPHA", 3), row("g4", "Winner G1", "Winner G2", 4)];
+    const finished: Array<{ matchId: string; rowId?: string }> = [];
+    const onFinished = vi.fn((match: { matchId: string; rowId?: string }) => finished.push(match));
+    (publisher as unknown as { options: { onFinished: typeof onFinished } }).options.onFinished = onFinished;
+
+    publisher.onState(live(playing(["ALPHA", "BRAVO"], [0, 0], { secondGame: [team("CHARLIE"), team("DELTA")] })), null);
+    expect(publisher.status().deck).toEqual([
+      { matchId: "m1", home: "ALPHA", away: "BRAVO", rowId: "g1", title: "Game 1", auto: true },
+      { matchId: "m2", home: "CHARLIE", away: "DELTA", rowId: "g2", title: "Game 2", auto: true }
+    ]);
+
+    // The operator says the main pair is playing game 4 (its teams are placeholders); the result goes there.
+    publisher.pickRow("m1", "g4");
+    expect(publisher.status().deck[0]).toMatchObject({ rowId: "g4", title: "Game 4", auto: false });
+    publisher.onState(live(playing(["ALPHA", "BRAVO"], [3, 1], { state: "END", period: "BREAK", secondGame: [team("CHARLIE"), team("DELTA")] })), null);
+    expect(finished).toEqual([expect.objectContaining({ matchId: "m1", rowId: "g4" })]);
+
+    // Back to automatic; a pair that leaves the deck forgets its pick.
+    publisher.pickRow("m1", null);
+    expect(publisher.status().deck[0]).toMatchObject({ rowId: "g1", auto: true });
+    publisher.pickRow("m2", "");
+    expect(publisher.status().deck[1]).toMatchObject({ rowId: "", title: null, auto: false });
+    publisher.onState(live(playing(["ECHO", "FOXTROT"])), null);
+    expect(publisher.status().deck).toEqual([{ matchId: "m3", home: "ECHO", away: "FOXTROT", rowId: null, title: null, auto: true }]);
+    expect(() => publisher.pickRow("m2", "g2")).toThrow(/no longer on the deck/);
+  });
+
+  it("sends a list's schedule once it is out of draft, even without publishing, and the game ids with live and results", async () => {
+    const { publisher, pushes, lists } = setup();
+    const list = lists.lists[0];
+    list.date = "2026-12-12";
+    list.games = [
+      scheduledGameSchema.parse({ id: "g1", gameId: 1, gameLabel: "1.1", time: "9:05", home: { label: "AAA" }, away: { label: "BBB" } }),
+      scheduledGameSchema.parse({ id: "lunch", kind: "break", time: "12:00", notes: "Lunch" }),
+      scheduledGameSchema.parse({ id: "g2", gameId: 2, time: "13:10 pm", home: { label: "Winner G1" }, away: { label: "CCC" } })
+    ];
+    publisher.saveKey("day1", "k");
+    publisher.saveUrl("https://example.test");
+    await settle();
+    expect(kinds(pushes)).toEqual([]); // a draft
+    expect(publisher.status().unsentSchedules).toEqual(["day1"]);
+
+    // Send schedule sends a draft on demand.
+    expect(await publisher.sendSchedule("day1")).toEqual({ sent: true });
+    const schedule = pushes[0].push;
+    expect(schedule).toMatchObject({ kind: "schedule", scheduleId: "day1", name: "Day 1", date: "2026-12-12" });
+    expect(schedule.kind === "schedule" && schedule.games).toEqual([
+      expect.objectContaining({ gameId: "g1", gameNumber: "1.1", time: "09:05", home: { name: "AAA", tabletName: "AAA" }, homeLabel: "" }),
+      expect.objectContaining({ gameId: "lunch", kind: "break", gameNumber: null, time: "12:00", home: null, notes: "Lunch" }),
+      expect.objectContaining({ gameId: "g2", time: "", home: null, homeLabel: "Winner G1", away: { name: "CCC", tabletName: "CCC" } })
+    ]);
+    expect(publisher.status().unsentSchedules).toEqual([]);
+
+    // Out of draft: an edit goes by itself, without Publish.
+    list.draft = false;
+    list.games[0].time = "09:30";
+    publisher.listsChanged();
+    await settle();
+    expect(kinds(pushes)).toEqual(["schedule", "schedule"]);
+    publisher.listsChanged();
+    await settle();
+    expect(pushes).toHaveLength(2);
+
+    // Publishing: the live pair and the result carry the scheduled game's id.
+    publisher.start();
+    publisher.onState(live(playing(["AAA", "BBB"])), null);
+    await settle();
+    const state = pushes.filter((item) => item.push.kind === "state").at(-1)!.push;
+    expect(state.kind === "state" && state.state.main).toMatchObject({ gameId: "g1" });
+    list.games[0].result = { matchId: "m1", home: 2, away: 1, endedAt: "t", syncedAs: null };
+    publisher.listsChanged();
+    await settle();
+    const result = pushes.find((item) => item.push.kind === "result")!.push;
+    expect(result.kind === "result" && result.result).toMatchObject({ gameId: "g1", gameNumber: "1.1" });
+
+    // Deleting the list removes its schedule from the site and forgets its key.
+    publisher.listDeleted(list);
+    await settle();
+    expect(pushes.at(-2)?.push).toMatchObject({ kind: "schedule-deleted", scheduleId: "day1" });
+    expect(publisher.status().keyHints).toEqual({});
+  });
 
   it("needs an active list with a key, and keeps keys out of its status", () => {
     const { publisher, lists } = setup();

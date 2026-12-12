@@ -576,9 +576,13 @@ The scoreboard pushes live scores and results to an event page on malaysiapb.com
 
 Results are recorded whether or not publishing is on. When a match ends (`END` during `BREAK`, the pit TV winner rule; draws included), its result is written onto the **active match list**: over its own earlier result (same `matchId`: a correction), else onto the first unplayed game with the same two teams, else as a new game at the end that takes the division and stage of the game above it. A new game is numbered by deck: `"2.1"` is the second set of pairs on the deck, the pair that played first, and `"2.2"` its other pair. The number is editable on Matches and is sent as `gameNumber` (its label, else its schedule number). With no active list, a list named for the day is started and made active.
 
+Each list's **schedule** goes to the site whether or not publishing is on, unless the list is a **draft** (new lists start as drafts; **Send schedule** sends a draft on demand):
+- `kind: "schedule"` with the list's key: `{ scheduleId (the list id), name, date ("YYYY-MM-DD" or null), games }`, replacing the site's copy of that schedule. Each game is `{ gameId (the row id), gameNumber, time ("HH:MM" 24-hour local, or ""), kind ("game" | "break"), division, stage, home, homeLabel, away, awayLabel, bestOf, notes }`; a side is `{ name, tabletName }`, or `null` with its label (e.g. `"Winner G38"`) when the team is not known yet. Every row is sent, played ones too. Sent again whenever it changes (tracked by `scheduleSentHash`); failures retry every 5 s.
+- `kind: "schedule-deleted"` (`scheduleId`) when a list with a sent schedule is deleted; its results stay on the site. The list's key is forgotten.
+
 While publishing, to `POST <url>/api/live/push` with `Authorization: Bearer <key>`:
-- `kind: "state"` with the active list's key, on every change (each clock tick) and again every 10 s when nothing changes. Nothing while the feed is not live, so the site shows the card as paused.
-- `kind: "result"` with its own list's key, for every stored result whose current form (teams, score, division, stage, game number) the site has not accepted. Edits on Matches re-send it; failures retry every 5 s.
+- `kind: "state"` with the active list's key, on every change (each clock tick) and again every 10 s when nothing changes. Nothing while the feed is not live, so the site shows the card as paused. Each pair carries `gameId` when it is matched to a scheduled game (see `PUT /api/website/deck/:matchId`).
+- `kind: "result"` with its own list's key, for every stored result whose current form (teams, score, division, stage, game number) the site has not accepted. It carries `gameId`, the scheduled game it belongs to, so the site takes that game off the schedule. Edits on Matches re-send it; failures retry every 5 s.
 - `kind: "result-deleted"` (`matchId`) for each result cleared or removed here; the list keeps it in `deletedResults` until the site accepts it. Deleting a whole list does not delete its results on the site.
 - `kind: "offline"` when publishing stops.
 
@@ -586,7 +590,7 @@ While publishing, to `POST <url>/api/live/push` with `Authorization: Bearer <key
 
 ### `GET /api/website`
 
-Returns `WebsiteStatus`: `{ publishing, activeListId, activeListName, hasKey, keyHint, keyHints, url, connection: "off" | "waiting" | "ok" | "error", lastError, unsentResults }`. Keys themselves are never returned, only their last four characters. Changes are announced with the `website.changed` app event.
+Returns `WebsiteStatus`: `{ publishing, activeListId, activeListName, hasKey, keyHint, keyHints, url, connection: "off" | "waiting" | "ok" | "error", lastError, unsentResults, unsentSchedules, deck }`. `unsentSchedules` lists the lists (with a key) whose current schedule the site does not have, drafts included. Keys themselves are never returned, only their last four characters. Changes are announced with the `website.changed` app event.
 
 ### `PUT /api/website/keys/:listId` / `DELETE /api/website/keys/:listId`
 
@@ -596,9 +600,17 @@ Body for PUT: `{ "pushKey": "..." }`. Saves or removes a list's key. Removing th
 
 Body: `{ "all": false }`. Sends that list's results and deletions the site lacks now, without Publish and without the live score, for corrections after the event. `all: true` sends every result again first. Returns `{ "sent": n }`, or 502 with the error.
 
+### `POST /api/website/keys/:listId/schedule`
+
+Sends that list's schedule now, draft or not. Returns `{ "sent": true }`, `{ "sent": false }` when the site already has it, or 502 with the error.
+
 ### `PUT /api/website/url`
 
 Body: `{ "url": "https://malaysiapb.com" }`. For testing against another site. Refused (403) from remote access.
+
+### `PUT /api/website/deck/:matchId`
+
+Body: `{ "rowId": string | null }`. Picks the active list's game a pair on the deck is playing: a game id, `""` for none (its result becomes a new game), or `null` to match it automatically again. `WebsiteStatus.deck` lists each pair on the deck with `{ matchId, home, away, rowId, title, auto }`. Automatic matching takes, in order: the game manual scoring loaded, the game the pair already has a result on, then the first unplayed game in schedule order with the same two teams (registry team first, else the name; an 8-character tablet name matches a longer printed name that starts with it) that the other pair has not got. A pick lasts until the pair leaves the deck. The finished match's result is written onto that game; a picked game with placeholder teams takes the match's teams. `409` when the pair has left the deck.
 
 ### `POST /api/website/publish/start` / `POST /api/website/publish/stop`
 
@@ -607,6 +619,41 @@ The Operations switch. Publishing is off at every server start. Start returns 40
 ### `PUT /api/match-lists/:id/games/:gameId/result` / `DELETE .../result` / `DELETE /api/match-lists/:id/games/:gameId`
 
 Set (`{ "home": 3, "away": 1 }`, by team) or clear a game's result, or remove a game with its result. Results change only here: `PUT /api/match-lists/:id` keeps each game's stored result, and keeps games that got a result after the page loaded.
+
+### `POST /api/match-lists/import`
+
+Multipart upload of a schedule: a PDF or a schedule JSON file (below). Returns `{ title, date, games, warnings, sourceFileName, stableIds }` without saving anything. `stableIds` is true for JSON: create the list with `POST /api/match-lists` and `"keepIds": true` so its games keep the file's ids. `415` for other file types, `422` for an unreadable or invalid file (the message names the first problem and where it is).
+
+### `POST /api/match-lists/:id/reimport`
+
+Body: `{ "games": ScheduledGame[], "sourceFileName"?: string, "dryRun"?: boolean }`. Applies a newer version of the schedule file the list was made from, matching games by id: new ids are added, changed games updated, and games the file no longer has removed. Played games are protected: one the file drops stays where it was, and one whose teams the file changes keeps its own teams and result (its time, number, division and stage still update). Turn groups and team links are kept. Returns `{ list, summary: { added, changed, removed, keptPlayed, teamsKept } }` (game titles); with `dryRun` nothing is saved.
+
+### Schedule JSON (format version 1)
+
+A stable format for writing schedules outside the scoreboard. Fields are only ever added; a breaking change becomes version 2.
+
+```json
+{
+  "format": "pbresults-scoreboard.schedule",
+  "version": 1,
+  "name": "MPL 2027 Leg 1 · Day 1",
+  "date": "2027-03-06",
+  "games": [
+    { "id": "d1-g01", "number": "1.1", "time": "09:00", "minutes": 7, "division": "Pro", "stage": "Group A", "home": "Alpha Paintball", "away": "Bravo", "bestOf": 1 },
+    { "id": "d1-lunch", "kind": "break", "time": "12:00", "minutes": 45, "notes": "Lunch" },
+    { "id": "d1-g40", "number": 40, "stage": "Final", "home": "Winner G38", "away": "Winner G39", "bestOf": 3 }
+  ]
+}
+```
+
+- `id` (required, 1–64 characters: letters, digits, `.` `-` `_` `:`): unique in the file and the same in every later version of it, so re-importing updates that game. Results attach to it.
+- `kind`: `"game"` (default) or `"break"`.
+- `number`: as people write it, a whole number (`40`) or text up to 12 characters (`"1.2"`). Optional.
+- `time` (up to 10 characters, e.g. `"09:00"`), `minutes`, `division` (60), `stage` (80), `notes` (200): optional.
+- `home`, `away` (up to 80): required for games. A team name, or a placeholder such as `"Winner G38"` to fill in later. Names that are exactly one registry team's name are linked on import.
+- `bestOf`: `1` (default), `3` or `5`.
+- `date` (top level, `"YYYY-MM-DD"`): optional; the list's day.
+- At most 500 games.
 
 ### `POST /api/themes/:id/versions`
 

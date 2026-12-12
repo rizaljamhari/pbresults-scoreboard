@@ -15,6 +15,7 @@ import {
   OWN_TURN,
   gameNumberText,
   gameTitle,
+  isoDateFrom,
   groupPlayOrder,
   isBackToBack,
   type PlayOrderStep,
@@ -25,6 +26,7 @@ import {
   unlinkedLabels,
   type MatchList,
   type MatchListsState,
+  type ReimportSummary,
   type ScheduledGame,
   type ScheduledSide
 } from "../../shared/matchList";
@@ -442,6 +444,18 @@ function newGroupName(taken: string[]) {
   let n = 1;
   while (taken.includes(`Group ${n}`)) n += 1;
   return `Group ${n}`;
+}
+
+function reimportMessage(summary: ReimportSummary) {
+  const names = (items: string[]) => (items.length > 4 ? `${items.slice(0, 4).join(", ")} and ${items.length - 4} more` : items.join(", "));
+  const lines = [
+    summary.added.length ? `Adds ${names(summary.added)}.` : "",
+    summary.changed.length ? `Changes ${names(summary.changed)}.` : "",
+    summary.removed.length ? `Removes ${names(summary.removed)}.` : "",
+    summary.keptPlayed.length ? `Keeps ${names(summary.keptPlayed)}: the file drops them, but they have results.` : "",
+    summary.teamsKept.length ? `Keeps the teams of ${names(summary.teamsKept)}: they have results, so change those on the row itself.` : ""
+  ];
+  return lines.filter(Boolean).join(" ");
 }
 
 /** A game's short code for lists of games: "51", or "M51" where game numbers repeat per division. */
@@ -948,8 +962,8 @@ function ListDetail({
   // so a slow reply never puts back an older version over a quicker second edit.
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const saveCount = useRef(0);
-  function save(change: Partial<Pick<MatchList, "name" | "games" | "backToBackGroups">>) {
-    const next = { name: list.name, games: list.games, backToBackGroups: list.backToBackGroups, ...change };
+  function save(change: Partial<Pick<MatchList, "name" | "games" | "backToBackGroups" | "date" | "draft">>) {
+    const next = { name: list.name, games: list.games, backToBackGroups: list.backToBackGroups, date: list.date, draft: list.draft, ...change };
     const mine = ++saveCount.current;
     onChange({ ...list, ...next });
     saveQueue.current = saveQueue.current.then(async () => {
@@ -1009,12 +1023,20 @@ function ListDetail({
             if (event.key === "Escape") setName(list.name);
           }}
         />
+        <input
+          className="pba-input pba-ml-date"
+          type="date"
+          aria-label="Day"
+          title="The day this list is for; malaysiapb.com shows its schedule under it"
+          value={list.date ?? ""}
+          onChange={(event) => save({ date: event.target.value || null })}
+        />
         <span className="pba-hint">
           {games.length} games{placeholders ? ` · ${placeholders} with teams to fill in` : ""}
           {list.sourceFileName ? ` · from ${list.sourceFileName}` : ""}
         </span>
         <Grow />
-        <WebsiteKeyControl listId={list.id} listName={list.name} />
+        <WebsiteKeyControl list={list} onDraft={(draft) => save({ draft })} />
         {active ? (
           <>
             <Chip tone="ok" title="Finished matches are saved here, its push key carries the live score, and manual scoring's Next match follows it.">
@@ -1122,14 +1144,43 @@ export function MatchesPage() {
     matchLists.setData({ ...state, lists: state.lists.map((item) => (item.id === list.id ? list : item)) });
   }
 
+  /** A newer version of a schedule file a list was made from: preview what changes, then apply. False when no list matches. */
+  async function reimport(schedule: { games: ScheduledGame[]; sourceFileName: string }) {
+    const ids = new Set(schedule.games.map((game) => game.id));
+    const overlap = (list: MatchList) => list.games.filter((game) => ids.has(game.id)).length;
+    const target = [...state.lists].sort((a, b) => overlap(b) - overlap(a))[0];
+    if (!target || overlap(target) === 0) return false;
+    const { summary } = await api.reimportMatchList(target.id, { games: schedule.games, dryRun: true });
+    const nothing = !summary.added.length && !summary.changed.length && !summary.removed.length;
+    if (nothing && !summary.keptPlayed.length && !summary.teamsKept.length) {
+      showToast({ kind: "info", message: `“${target.name}” already matches ${schedule.sourceFileName}.` });
+      select(target.id);
+      return true;
+    }
+    const ok = await confirmAction({
+      title: `Update “${target.name}” from ${schedule.sourceFileName}?`,
+      message: reimportMessage(summary),
+      confirmLabel: "Update list"
+    });
+    if (!ok) return true;
+    const { list } = await api.reimportMatchList(target.id, { games: schedule.games, sourceFileName: schedule.sourceFileName });
+    replaceList(list);
+    select(list.id);
+    showToast({ kind: "success", message: `Updated “${list.name}”.` });
+    return true;
+  }
+
   async function upload(file: File) {
     setUploading(true);
     try {
       const schedule = await api.importSchedulePdf(file);
+      if (schedule.stableIds && (await reimport(schedule))) return;
       const list = await api.createMatchList({
         name: defaultListName(schedule.title, schedule.date, schedule.sourceFileName),
         sourceFileName: schedule.sourceFileName,
-        games: schedule.games
+        games: schedule.games,
+        keepIds: schedule.stableIds,
+        date: isoDateFrom(schedule.date)
       });
       matchLists.setData({ ...state, lists: [...state.lists, list] });
       select(list.id);
@@ -1141,7 +1192,7 @@ export function MatchesPage() {
       });
       for (const warning of schedule.warnings) showToast({ kind: "info", message: warning });
     } catch (error) {
-      showToast({ kind: "error", message: errorMessage(error, "Couldn't read that PDF.") });
+      showToast({ kind: "error", message: errorMessage(error, "Couldn't read that schedule.") });
     } finally {
       setUploading(false);
     }
@@ -1199,13 +1250,13 @@ export function MatchesPage() {
         </Button>
         <Button variant="primary" disabled={uploading} onClick={() => fileRef.current?.click()}>
           <FileUp aria-hidden />
-          {uploading ? "Reading PDF…" : "Upload schedule PDF"}
+          {uploading ? "Reading schedule…" : "Upload schedule"}
         </Button>
         <input
           ref={fileRef}
           hidden
           type="file"
-          accept="application/pdf,.pdf"
+          accept="application/pdf,.pdf,application/json,.json"
           onChange={(event) => {
             const file = event.target.files?.[0];
             if (file) void upload(file);
@@ -1222,12 +1273,12 @@ export function MatchesPage() {
         <div className="pba-empty">
           <b>No match lists yet</b>
           <p className="pba-hint">
-            With PBResults, finished matches fill a list in as you go: start a new list or just play. For manual scoring, upload the event's schedule PDF so
-            Next match loads each game's teams.
+            With PBResults, finished matches fill a list in as you go: start a new list or just play. For manual scoring, upload the event's schedule (PDF
+            or schedule JSON) so Next match loads each game's teams.
           </p>
           <Button variant="primary" disabled={uploading} onClick={() => fileRef.current?.click()}>
             <FileUp aria-hidden />
-            Upload schedule PDF
+            Upload schedule
           </Button>
         </div>
       ) : (

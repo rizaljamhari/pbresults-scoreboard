@@ -154,6 +154,47 @@ describe("results on match lists", () => {
     expect(games.map((item) => item.gameLabel)).toEqual(["1.1", "1.2", "2.2", "2.1", "3.1"]);
   });
 
+  it("re-imports a schedule file by game id, protecting played games", () => {
+    const row = (id: string, gameId: number, home: string, away: string, extra: Partial<ScheduledGame> = {}) =>
+      ({ ...game(gameId, home, away), id, ...extra }) as ScheduledGame;
+    const result = { matchId: "m", home: 2, away: 1, endedAt: "t", syncedAs: null };
+    const current = [
+      row("a", 1, "ALPHA", "BRAVO", { result, home: { label: "ALPHA", teamId: "team-a", name: "" } }),
+      row("b", 2, "CHARLIE", "DELTA", { turnGroup: "G1" }),
+      row("c", 3, "ECHO", "FOXTROT", { result }),
+      row("d", 4, "GOLF", "HOTEL")
+    ];
+    const incoming = [
+      row("a", 1, "ALPHA", "BRAVO", { time: "09:30" }), // played: details update, link and result stay
+      row("b", 2, "CHARLIE", "INDIA"), // unplayed: teams change
+      row("e", 5, "JULIET", "KILO") // new; c (played) and d (not) are dropped by the file
+    ];
+    const { games, summary } = matchLists.reimportGames(current, incoming);
+    expect(games.map((item) => item.id)).toEqual(["a", "b", "c", "e"]);
+    expect(games[0]).toMatchObject({ time: "09:30", result, home: { teamId: "team-a" } });
+    expect(games[1]).toMatchObject({ turnGroup: "G1", away: { label: "INDIA" } });
+    expect(summary).toEqual({ added: ["Game 5"], changed: ["Game 1", "Game 2"], removed: ["Game 4"], keptPlayed: ["Game 3"], teamsKept: [] });
+
+    // Changing a played game's teams keeps its own.
+    const again = matchLists.reimportGames(games, [row("a", 1, "ZULU", "BRAVO"), ...games.slice(1)]);
+    expect(again.games[0].home.label).toBe("ALPHA");
+    expect(again.summary.teamsKept).toEqual(["Game 1"]);
+  });
+
+  it("writes a result onto the game picked on the deck, filling in placeholder teams, or onto a new game", () => {
+    const list = matchLists.createMatchList({ name: "Picked", games: [game(1, "ALPHA", "BRAVO"), game(2, "Winner G1", "Winner G9")] });
+    const [first, second] = list.games;
+    let step = matchLists.applyFinishedMatch(list, { ...finished("m1", ["ALPHA", 2], ["BRAVO", 1]), rowId: second.id }, () => "new");
+    expect(step.gameId).toBe(second.id);
+    expect(step.games[1]).toMatchObject({ home: { label: "ALPHA" }, away: { label: "BRAVO" }, result: { home: 2, away: 1 } });
+    expect(step.games[0].result).toBeNull();
+
+    // "" means not on the schedule: a new game, even though game 1 plays these teams.
+    step = matchLists.applyFinishedMatch({ ...list, games: step.games }, { ...finished("m2", ["ALPHA", 0], ["BRAVO", 0]), rowId: "" }, () => "new");
+    expect(step.gameId).toBe("new");
+    expect(step.games.find((item) => item.id === first.id)?.result).toBeNull();
+  });
+
   it("keeps results through a whole-list save made from an older copy", () => {
     const list = matchLists.createMatchList({ name: "Day 2", games: [game(1, "ALPHA", "BRAVO")] });
     const stale = list.games;

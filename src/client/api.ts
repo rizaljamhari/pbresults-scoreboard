@@ -25,7 +25,7 @@ import type { OverlayReport, OverlayState } from "../shared/overlayHealth";
 import type { RehearsalStatus } from "../shared/rehearsal";
 import type { ScoreboardState } from "../shared/scoreboard";
 import type { ManualMatchAction, ManualMatchView } from "../shared/manualMatch";
-import type { MatchList, MatchListsState, ParsedSchedule, ScheduledGame, TeamMappingRequest } from "../shared/matchList";
+import type { MatchList, MatchListsState, ParsedSchedule, ReimportSummary, ScheduledGame, TeamMappingRequest } from "../shared/matchList";
 import type { AiProviderId, AiSettingsUpdate, AiSettingsView, ThemeEditRequest, ThemeEditResponse } from "../shared/aiAssistant";
 import type { WebsiteStatus } from "../shared/website";
 import { REMOTE_ACCESS_CONFIRMATIONS, type LocalRemoteAccessStatus, type RemoteAccessStatus } from "../shared/remoteAccess";
@@ -146,20 +146,28 @@ export const api = {
   importSchedulePdf: (file: File) => {
     const form = new FormData();
     form.append("file", file);
-    return fetch("/api/match-lists/import", { method: "POST", body: form }).then(handle<ParsedSchedule & { sourceFileName: string }>);
+    return fetch("/api/match-lists/import", { method: "POST", body: form }).then(handle<ParsedSchedule & { sourceFileName: string; stableIds: boolean }>);
   },
-  createMatchList: (body: { name: string; sourceFileName?: string | null; games: ScheduledGame[] }) =>
+  reimportMatchList: (listId: string, body: { games: ScheduledGame[]; sourceFileName?: string | null; dryRun?: boolean }) =>
+    fetch(`/api/match-lists/${encodeURIComponent(listId)}/reimport`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body)
+    }).then(handle<{ list: MatchList; summary: ReimportSummary }>),
+  createMatchList: (body: { name: string; sourceFileName?: string | null; games: ScheduledGame[]; keepIds?: boolean; date?: string | null }) =>
     fetch("/api/match-lists", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body)
     }).then(handle<MatchList>),
-  updateMatchList: (list: Pick<MatchList, "id" | "name" | "games" | "backToBackGroups">) =>
+  updateMatchList: (list: Pick<MatchList, "id" | "name" | "games" | "backToBackGroups" | "date" | "draft">) =>
     fetch(`/api/match-lists/${encodeURIComponent(list.id)}`, {
       method: "PUT",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name: list.name, games: list.games, backToBackGroups: list.backToBackGroups })
+      body: JSON.stringify({ name: list.name, games: list.games, backToBackGroups: list.backToBackGroups, date: list.date, draft: list.draft })
     }).then(handle<MatchList>),
+  sendWebsiteSchedule: (listId: string) =>
+    fetch(`/api/website/keys/${encodeURIComponent(listId)}/schedule`, { method: "POST" }).then(handle<{ sent: boolean }>),
   deleteMatchList: (id: string) => fetch(`/api/match-lists/${encodeURIComponent(id)}`, { method: "DELETE" }).then(handle<void>),
   setActiveMatchList: (listId: string | null) =>
     fetch("/api/match-lists/active", {
@@ -259,6 +267,12 @@ export const api = {
   saveWebsiteUrl: (url: string) =>
     fetch("/api/website/url", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ url }) }).then(handle<WebsiteStatus>),
   startWebsitePublishing: () => fetch("/api/website/publish/start", { method: "POST" }).then(handle<WebsiteStatus>),
+  pickDeckGame: (matchId: string, rowId: string | null) =>
+    fetch(`/api/website/deck/${encodeURIComponent(matchId)}`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ rowId })
+    }).then(handle<WebsiteStatus>),
   stopWebsitePublishing: () => fetch("/api/website/publish/stop", { method: "POST" }).then(handle<WebsiteStatus>),
   getRemoteAccessStatus: () => fetch("/api/remote-access/status", { cache: "no-store" }).then(handle<RemoteAccessStatus | LocalRemoteAccessStatus>),
   getAiSettings: () => fetch("/api/ai/settings").then(handle<AiSettingsView>),
