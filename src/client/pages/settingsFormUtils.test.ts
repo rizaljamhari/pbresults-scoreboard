@@ -7,6 +7,7 @@ const sample: AppSettings = {
   publishedThemeId: "theme-1",
   pollEnabled: true,
   pollIntervalMs: 1000,
+  liveTransport: "poll",
   liveSource: "pbresults",
   manualGameClockSeconds: 600,
   manualBreakClockSeconds: 120,
@@ -38,6 +39,7 @@ describe("settingsFormUtils", () => {
     expect(createSettingsDraft(sample)).toEqual({
       liveSource: "pbresults",
       upstreamBaseUrl: "http://127.0.0.1:5000",
+      liveTransport: "poll",
       pollIntervalMs: 1000,
       manualGameClockSeconds: 600,
       manualBreakClockSeconds: 120,

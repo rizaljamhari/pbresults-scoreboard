@@ -10,7 +10,9 @@ import { z } from "zod";
 import { applyConsoleTitle } from "./consoleTitle.js";
 import { livePoller } from "./livePoller.js";
 import { operatorTextRuntime } from "./operatorTextRuntime.js";
-import { aiAssistantSecretPath, clientDistDir, logsDir, remoteAccessSecretPath, uploadsDir } from "./runtimePaths.js";
+import { aiAssistantSecretPath, clientDistDir, logsDir, remoteAccessSecretPath, uploadsDir, websiteSecretPath } from "./runtimePaths.js";
+import { WebsitePublisher, websiteKeyInputSchema, websiteUrlInputSchema } from "./websitePublisher.js";
+import { forgetSyncedResults, markDeletionSynced, markResultSynced, recordFinishedMatch } from "./matchLists.js";
 import { registerAiRoutes } from "./ai/aiRoutes.js";
 import { createAiSettingsStore } from "./ai/aiSettings.js";
 import { createChatgptAuth } from "./ai/chatgptAuth.js";
@@ -146,21 +148,47 @@ const rehearsal = new RehearsalRunner({
   },
   onChange: (status) => appEventHub.publishRehearsalState(status)
 });
-const unsubscribeLiveEventBridge = livePoller.subscribe(({ normalized }) => {
+// Live scores on malaysiapb.com: the real source only, never rehearsal frames.
+const websitePublisher = new WebsitePublisher({
+  filePath: websiteSecretPath,
+  getTeams: listTeamRecords,
+  getLists: getMatchListsState,
+  onFinished: (match) => {
+    const list = recordFinishedMatch(match);
+    appEventHub.publish("match-lists.changed", [list.id]);
+  },
+  markSynced: (listId, gameId, sentAs, stillCurrent) => {
+    markResultSynced(listId, gameId, sentAs, stillCurrent);
+    appEventHub.publish("match-lists.changed", [listId]);
+  },
+  markDeletionSynced: (listId, matchId) => {
+    markDeletionSynced(listId, matchId);
+    appEventHub.publish("match-lists.changed", [listId]);
+  },
+  forgetSynced: (listId) => {
+    forgetSyncedResults(listId);
+    appEventHub.publish("match-lists.changed", [listId]);
+  },
+  onChange: () => appEventHub.publish("website.changed")
+});
+const unsubscribeLiveEventBridge = livePoller.subscribe(({ normalized, raw }) => {
   if (manualScoring()) return;
   liveGate.feedChanged(normalized);
   rehearsal.onFeed(normalized);
+  websitePublisher.onState(normalized, raw);
 });
 const unsubscribeManualEventBridge = manualMatch.subscribe((state) => {
   if (!manualScoring()) return;
   liveGate.feedChanged(state);
   rehearsal.onFeed(state);
+  websitePublisher.onState(state, null);
 });
 /** After the score source may have changed: run the right one and put its state on screen. */
 function reconfigureLiveSource() {
   livePoller.reconfigure();
   manualMatch.setActive(manualScoring());
   liveGate.feedChanged(sourceState());
+  websitePublisher.onState(sourceState(), manualScoring() ? null : livePoller.getState().raw);
 }
 const unsubscribeOperatorTextEventBridge = operatorTextRuntime.subscribe((state) => {
   appEventHub.publishOperatorTextState(state);
@@ -245,6 +273,7 @@ async function gracefulShutdown() {
   await runShutdownBackup();
   overlayRegistry.stop();
   rehearsal.dispose();
+  websitePublisher.dispose();
   appEventHub.close();
   for (const stream of openStreams) {
     if (!stream.destroyed) {
@@ -585,6 +614,53 @@ app.post("/api/live/poll/stop", async () => {
   livePoller.reconfigure();
   appEventHub.publish("settings.changed");
   return next;
+});
+// malaysiapb.com live scores. Keys are secrets: only this computer may change them, not remote access.
+app.get("/api/website", async () => websitePublisher.status());
+const onsiteOnly = (request: FastifyRequest, reply: FastifyReply) =>
+  isOnsiteRequest(request) ? false : (reply.code(403).send({ message: "Change malaysiapb.com push keys on the scoreboard computer." }), true);
+app.put("/api/website/keys/:listId", async (request, reply) => {
+  if (onsiteOnly(request, reply)) return reply;
+  const listId = (request.params as { listId: string }).listId;
+  if (!getMatchListsState().lists.some((list) => list.id === listId)) return reply.code(404).send({ message: "Match list not found" });
+  const parsed = websiteKeyInputSchema.safeParse(request.body);
+  if (!parsed.success) return reply.code(400).send({ message: parsed.error.issues[0]?.message ?? "Invalid push key." });
+  websitePublisher.saveKey(listId, parsed.data.pushKey);
+  return websitePublisher.status();
+});
+app.delete("/api/website/keys/:listId", async (request, reply) => {
+  if (onsiteOnly(request, reply)) return reply;
+  websitePublisher.removeKey((request.params as { listId: string }).listId);
+  return websitePublisher.status();
+});
+// Sends one list's results now, without Publish and without the live score; `all` resends every result.
+app.post("/api/website/keys/:listId/send", async (request, reply) => {
+  const listId = (request.params as { listId: string }).listId;
+  const { all } = z.object({ all: z.boolean().default(false) }).parse(request.body ?? {});
+  try {
+    return await websitePublisher.sendResults(listId, all);
+  } catch (error) {
+    return reply.code(502).send({ message: (error as Error).message });
+  }
+});
+app.put("/api/website/url", async (request, reply) => {
+  if (onsiteOnly(request, reply)) return reply;
+  const parsed = websiteUrlInputSchema.safeParse(request.body);
+  if (!parsed.success) return reply.code(400).send({ message: parsed.error.issues[0]?.message ?? "Invalid address." });
+  websitePublisher.saveUrl(parsed.data.url);
+  return websitePublisher.status();
+});
+app.post("/api/website/publish/start", async (_request, reply) => {
+  try {
+    websitePublisher.start();
+  } catch (error) {
+    return reply.code(409).send({ message: (error as Error).message });
+  }
+  return websitePublisher.status();
+});
+app.post("/api/website/publish/stop", async () => {
+  websitePublisher.stop();
+  return websitePublisher.status();
 });
 app.post("/api/live/poll/refresh", async () => {
   livePoller.refreshNow();
@@ -950,7 +1026,8 @@ app.post("/api/themes/import", async (request, reply) => {
 
 registerMatchListRoutes(app, {
   hub: appEventHub,
-  onTeamsChanged: () => livePoller.reconfigure()
+  onTeamsChanged: () => livePoller.reconfigure(),
+  onListsChanged: () => websitePublisher.listsChanged()
 });
 
 registerAssetRoutes(app, {

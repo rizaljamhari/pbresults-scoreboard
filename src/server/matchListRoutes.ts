@@ -2,7 +2,17 @@ import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
 import type { AppChangedEventType } from "../shared/appEvents.js";
 import { scheduledGameSchema, teamMappingRequestSchema } from "../shared/matchList.js";
-import { MatchListError, applyTeamMapping, createMatchList, deleteMatchList, setActiveMatchList, updateMatchList } from "./matchLists.js";
+import {
+  MatchListError,
+  applyTeamMapping,
+  clearGameResult,
+  createMatchList,
+  deleteGame,
+  deleteMatchList,
+  setActiveMatchList,
+  setGameResult,
+  updateMatchList
+} from "./matchLists.js";
 import { SchedulePdfError, parseSchedulePdf } from "./schedulePdf.js";
 import { getMatchListsState } from "./storage.js";
 
@@ -10,6 +20,8 @@ type MatchListRouteOptions = {
   hub: { publish: (type: AppChangedEventType, resourceIds?: string[]) => unknown };
   /** Called after team records change, so live team resolution sees new or reactivated teams. */
   onTeamsChanged?: () => void;
+  /** Called after any list changes, so results the website lacks are sent. */
+  onListsChanged?: () => void;
 };
 
 const listBodySchema = z.object({
@@ -26,7 +38,10 @@ function sendError(reply: FastifyReply, error: unknown) {
 }
 
 export function registerMatchListRoutes(app: FastifyInstance, options: MatchListRouteOptions) {
-  const changed = (ids?: string[]) => options.hub.publish("match-lists.changed", ids);
+  const changed = (ids?: string[]) => {
+    options.hub.publish("match-lists.changed", ids);
+    options.onListsChanged?.();
+  };
 
   app.get("/api/match-lists", async () => getMatchListsState());
 
@@ -86,6 +101,42 @@ export function registerMatchListRoutes(app: FastifyInstance, options: MatchList
       deleteMatchList(id);
       changed([id]);
       return reply.code(204).send();
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  // Results are the scoreboard's: the page changes them here, never through a whole-list save.
+  const gameParams = (request: { params: unknown }) => request.params as { id: string; gameId: string };
+  app.put("/api/match-lists/:id/games/:gameId/result", async (request, reply) => {
+    try {
+      const { id, gameId } = gameParams(request);
+      const score = z.object({ home: z.number().int().min(0).max(999), away: z.number().int().min(0).max(999) }).parse(request.body);
+      const list = setGameResult(id, gameId, score);
+      changed([list.id]);
+      return list;
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  app.delete("/api/match-lists/:id/games/:gameId/result", async (request, reply) => {
+    try {
+      const { id, gameId } = gameParams(request);
+      const list = clearGameResult(id, gameId);
+      changed([list.id]);
+      return list;
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  app.delete("/api/match-lists/:id/games/:gameId", async (request, reply) => {
+    try {
+      const { id, gameId } = gameParams(request);
+      const list = deleteGame(id, gameId);
+      changed([list.id]);
+      return list;
     } catch (error) {
       return sendError(reply, error);
     }

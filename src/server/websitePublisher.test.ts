@@ -1,0 +1,220 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { normalizeLiveState, type RawLiveState } from "../shared/normalize";
+import { scheduledGameSchema, type MatchListsState } from "../shared/matchList";
+import { MatchIds, buildWebsiteState, deckPairs, finishedMatch, type WebsitePush } from "../shared/website";
+import { WebsitePublisher } from "./websitePublisher";
+
+function live(raw: RawLiveState, sourceStatus: "ok" | "error" = "ok") {
+  return normalizeLiveState(raw, { sourceStatus, fetchedAt: new Date().toISOString() });
+}
+
+const team = (name: string, score = 0) => ({ name, score });
+const playing = (main: [string, string], scores: [number, number] = [0, 0], extra: Partial<RawLiveState> = {}): RawLiveState => ({
+  state: "RUNNING",
+  period: "GAME",
+  gameTimer: { value: 300, state: 2 },
+  breakTimer: { value: 0, state: 0 },
+  mainGame: [team(main[0], scores[0]), team(main[1], scores[1])],
+  secondGame: false,
+  ...extra
+});
+
+describe("match ids", () => {
+  it("keep one id per pair while it swaps between main and second, and a new id for a new pair", () => {
+    let n = 0;
+    const ids = new MatchIds(() => `id-${++n}`);
+    const first = live(playing(["AAA", "BBB"], [0, 0], { secondGame: [team("CCC"), team("DDD")] }));
+    ids.update(deckPairs(first));
+    const a = buildWebsiteState(first, ids, []);
+    expect(a.main?.matchId).toBe("id-1");
+    expect(a.second?.matchId).toBe("id-2");
+
+    // The pairs swap for the next point.
+    const swapped = live(playing(["DDD", "CCC"], [0, 0], { secondGame: [team("BBB"), team("AAA")] }));
+    ids.update(deckPairs(swapped));
+    const b = buildWebsiteState(swapped, ids, []);
+    expect(b.main?.matchId).toBe("id-2");
+    expect(b.second?.matchId).toBe("id-1");
+    // C-D arrived second on the deck, so it is pair 2 whichever slot it is in now.
+    expect(finishedMatch(swapped, ids, "t")?.deck).toEqual({ slot: 2, partnerMatchId: "id-1" });
+
+    // A-B finished and left; E-F arrives on the deck alone.
+    const next = live(playing(["EEE", "FFF"]));
+    ids.update(deckPairs(next));
+    const c = buildWebsiteState(next, ids, []);
+    expect(c.main?.matchId).toBe("id-3");
+    expect(c.second).toBeNull();
+  });
+
+  it("stores home and away by where the teams started, not where they ended", () => {
+    const ids = new MatchIds(() => "id");
+    // Sides switched: the feed lists BBB first because it is on the left now; AAA started there.
+    const ended = live(playing(["BBB", "AAA"], [1, 3], { state: "END", period: "BREAK", sidesSwitched: 1 }));
+    ids.update(deckPairs(ended));
+    expect(finishedMatch(ended, ids, "t")).toMatchObject({ home: { tabletName: "AAA", score: 3 }, away: { tabletName: "BBB", score: 1 } });
+    const straight = live(playing(["AAA", "BBB"], [3, 1], { state: "END", period: "BREAK", sidesSwitched: 0 }));
+    expect(finishedMatch(straight, ids, "t")).toMatchObject({ home: { tabletName: "AAA" }, away: { tabletName: "BBB" } });
+  });
+
+  it("has no main pair until both teams are named", () => {
+    const ids = new MatchIds(() => "id");
+    for (const names of [["", ""], ["AAA", ""]] as Array<[string, string]>) {
+      const state = live(playing(names));
+      ids.update(deckPairs(state));
+      expect(buildWebsiteState(state, ids, []).main).toBeNull();
+    }
+  });
+});
+
+describe("WebsitePublisher", () => {
+  const dirs: string[] = [];
+  afterEach(() => {
+    for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  function setup(respond: () => Response = () => new Response(null, { status: 204 })) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "website-"));
+    dirs.push(dir);
+    const pushes: Array<{ key: string; push: WebsitePush }> = [];
+    const fetchMock = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      pushes.push({ key: (init?.headers as Record<string, string>).authorization, push: JSON.parse(String(init?.body)) as WebsitePush });
+      return respond();
+    });
+    // Lists in memory; a finished match becomes a game on the active list, as the server's recorder does.
+    const lists: MatchListsState = {
+      activeListId: "day1",
+      lists: [{ id: "day1", name: "Day 1", sourceFileName: null, backToBackGroups: [], createdAt: "", updatedAt: "", games: [], deletedResults: [] }]
+    };
+    let n = 0;
+    const publisher = new WebsitePublisher({
+      filePath: path.join(dir, "website.json"),
+      getTeams: () => [],
+      getLists: () => lists,
+      onFinished: (match) => {
+        const list = lists.lists[0];
+        const game = scheduledGameSchema.parse({
+          id: `g${list.games.length + 1}`,
+          division: "Pro",
+          home: { label: match.home.tabletName },
+          away: { label: match.away.tabletName }
+        });
+        list.games.push({ ...game, result: { matchId: match.matchId, home: match.home.score, away: match.away.score, endedAt: match.endedAt, syncedAs: null } });
+      },
+      markSynced: (_listId, gameId, sentAs, stillCurrent) => {
+        const game = lists.lists[0].games.find((item) => item.id === gameId);
+        if (game?.result && stillCurrent(game)) game.result.syncedAs = sentAs;
+      },
+      markDeletionSynced: (_listId, matchId) => {
+        lists.lists[0].deletedResults = lists.lists[0].deletedResults.filter((item) => item.matchId !== matchId);
+      },
+      forgetSynced: () => {
+        for (const game of lists.lists[0].games) if (game.result) game.result.syncedAs = null;
+      },
+      onChange: () => undefined,
+      fetch: fetchMock as unknown as typeof fetch,
+      newId: () => `m${++n}`
+    });
+    return { publisher, pushes, fetchMock, lists };
+  }
+
+  const settle = async () => {
+    for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+  const kinds = (pushes: Array<{ push: WebsitePush }>) => pushes.map((item) => item.push.kind);
+
+  it("needs an active list with a key, and keeps keys out of its status", () => {
+    const { publisher, lists } = setup();
+    expect(() => publisher.start()).toThrow(/no malaysiapb.com push key/);
+    publisher.saveKey("day1", "secret-key-1234");
+    publisher.saveUrl("https://example.test/");
+    expect(publisher.status()).toMatchObject({ hasKey: true, keyHint: "1234", keyHints: { day1: "1234" }, url: "https://example.test", activeListName: "Day 1" });
+    expect(JSON.stringify(publisher.status())).not.toContain("secret-key");
+    lists.activeListId = null;
+    expect(() => publisher.start()).toThrow(/active/);
+  });
+
+  it("records results while off, sends each change once while on, the stored result, and offline on stop", async () => {
+    const { publisher, pushes, fetchMock, lists } = setup();
+    publisher.saveKey("day1", "k");
+    publisher.saveUrl("https://example.test");
+    publisher.onState(live(playing(["AAA", "BBB"])), { raw: true });
+    publisher.onState(live(playing(["AAA", "BBB"], [3, 1], { state: "END", period: "BREAK", gameTimer: { value: 0, state: 0 } })), null);
+    await settle();
+    expect(pushes).toHaveLength(0);
+    expect(lists.lists[0].games[0].result).toMatchObject({ matchId: "m1", home: 3, away: 1 });
+    expect(publisher.status().unsentResults).toBe(1);
+
+    publisher.start();
+    await settle();
+    expect(kinds(pushes).sort()).toEqual(["result", "state"]);
+    expect(fetchMock.mock.calls[0][0]).toBe("https://example.test/api/live/push");
+    expect(pushes[0].key).toBe("Bearer k");
+    const result = pushes.find((item) => item.push.kind === "result")!.push;
+    expect(result.kind === "result" && result.result).toMatchObject({ matchId: "m1", division: "Pro", gameNumber: null, left: { name: "AAA", score: 3 } });
+    expect(publisher.status().unsentResults).toBe(0);
+
+    publisher.onState(live(playing(["AAA", "BBB"], [3, 1], { state: "END", period: "BREAK", gameTimer: { value: 0, state: 0 } })), null);
+    await settle();
+    expect(pushes).toHaveLength(2);
+
+    // An edit on Matches makes the result differ from what the site has: sent again.
+    lists.lists[0].games[0].stage = "Final";
+    publisher.listsChanged();
+    await settle();
+    expect(kinds(pushes)).toEqual(expect.arrayContaining(["result", "result"]));
+    expect(pushes.filter((item) => item.push.kind === "result")).toHaveLength(2);
+
+    publisher.stop();
+    await settle();
+    expect(pushes.at(-1)?.push.kind).toBe("offline");
+    expect(publisher.status().connection).toBe("off");
+  });
+
+  it("records nothing for a result already on screen at start, and stops sending while the feed is down", async () => {
+    const { publisher, pushes, lists } = setup();
+    publisher.saveKey("day1", "k");
+    publisher.onState(live(playing(["AAA", "BBB"], [3, 1], { state: "END", period: "BREAK" })), null);
+    publisher.start();
+    await settle();
+    expect(kinds(pushes)).toEqual(["state"]);
+    expect(lists.lists[0].games).toHaveLength(0);
+
+    publisher.onState(live(playing(["AAA", "BBB"], [3, 2]), "error"), null);
+    await settle();
+    expect(pushes).toHaveLength(1);
+  });
+
+  it("sends a list's results and deletions on demand without Publish, and resends everything when asked", async () => {
+    const { publisher, pushes, lists } = setup();
+    publisher.saveKey("day1", "k");
+    publisher.onState(live(playing(["AAA", "BBB"])), null);
+    publisher.onState(live(playing(["AAA", "BBB"], [3, 1], { state: "END", period: "BREAK" })), null);
+    lists.lists[0].deletedResults.push({ matchId: "old", deletedAt: "t" });
+
+    expect(await publisher.sendResults("day1", false)).toEqual({ sent: 2 });
+    expect(kinds(pushes)).toEqual(["result", "result-deleted"]);
+    expect(publisher.status()).toMatchObject({ publishing: false, unsentResults: 0 });
+    expect(await publisher.sendResults("day1", false)).toEqual({ sent: 0 });
+    expect(await publisher.sendResults("day1", true)).toEqual({ sent: 1 });
+    await expect(publisher.sendResults("other", false)).rejects.toThrow(/no malaysiapb.com push key/);
+  });
+
+  it("keeps a result unsent and reports the error when the site cannot be reached", async () => {
+    const { publisher } = setup(() => {
+      throw new Error("offline");
+    });
+    publisher.saveKey("day1", "k");
+    publisher.saveUrl("https://example.test");
+    publisher.onState(live(playing(["AAA", "BBB"])), null);
+    publisher.start();
+    publisher.onState(live(playing(["AAA", "BBB"], [2, 2], { state: "END", period: "BREAK" })), null);
+    await settle();
+    expect(publisher.status()).toMatchObject({ connection: "error", unsentResults: 1 });
+    expect(publisher.status().lastError).toMatch(/Can't reach example.test/);
+    publisher.stop();
+    publisher.dispose();
+  });
+});

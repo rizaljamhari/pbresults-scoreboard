@@ -938,6 +938,8 @@ export const settingsSchema = z.object({
   publishedThemeId: z.string().nullable(),
   pollEnabled: z.boolean().default(true),
   pollIntervalMs: z.number().int().min(100).max(10000).default(1000),
+  /** How the PBResults feed is read: ask `/live` on a timer, or let the tablet push each change over `/stream`. */
+  liveTransport: z.enum(["poll", "stream"]).default("poll"),
   /** Where match data comes from: the PBResults feed, or the operator scoring by hand. */
   liveSource: z.enum(["pbresults", "manual"]).default("pbresults"),
   /** Manual scoring: the game clock's length, and a new break's length. */
@@ -1373,6 +1375,7 @@ export const defaultSettings: AppSettings = {
   publishedThemeId: "theme-7ad8adb8-e017-4853-93b1-fb608a750253",
   pollEnabled: true,
   pollIntervalMs: 1000,
+  liveTransport: "poll",
   liveSource: "pbresults",
   manualGameClockSeconds: 600,
   manualBreakClockSeconds: 120,

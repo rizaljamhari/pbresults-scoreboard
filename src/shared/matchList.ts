@@ -16,10 +16,26 @@ export const scheduledSideSchema = z.object({
   name: z.string().max(40).default("")
 });
 
+/**
+ * A finished game's result, by team (home/away), whichever side each team ended on. Written by the scoreboard when a
+ * match ends (PBResults or manual scoring) and editable on the Matches page.
+ */
+export const gameResultSchema = z.object({
+  /** The live match it came from; the website overwrites a result with the same id. */
+  matchId: z.string().min(1).max(64),
+  home: z.number().int().min(0).max(999),
+  away: z.number().int().min(0).max(999),
+  endedAt: z.string(),
+  /** The result as malaysiapb.com last accepted it (its JSON); any edit makes it differ, so it is sent again. */
+  syncedAs: z.string().max(2000).nullable().default(null)
+});
+
 export const scheduledGameSchema = z.object({
   id: z.string().min(1),
   /** The schedule's game number; null for a break. */
   gameId: z.number().int().min(0).nullable().default(null),
+  /** The number as written for people when it differs from gameId: "1.2" is deck round 1, its second pair. */
+  gameLabel: z.string().trim().max(12).default(""),
   time: z.string().max(10).default(""),
   minutes: z.number().int().min(0).nullable().default(null),
   division: z.string().max(60).default(""),
@@ -33,7 +49,8 @@ export const scheduledGameSchema = z.object({
    * The games this one takes turns with: a group name set on the Matches page, "" for its own turn (a series plays
    * back to back), or null for the automatic group (best-of series by division and stage; single games on their own).
    */
-  turnGroup: z.string().max(60).nullable().default(null)
+  turnGroup: z.string().max(60).nullable().default(null),
+  result: gameResultSchema.nullable().default(null)
 });
 
 /** A game's turn group when it plays on its own. */
@@ -47,7 +64,9 @@ export const matchListSchema = z.object({
   backToBackGroups: z.array(z.string().max(60)).default([]),
   createdAt: z.string(),
   updatedAt: z.string(),
-  games: z.array(scheduledGameSchema).max(500).default([])
+  games: z.array(scheduledGameSchema).max(500).default([]),
+  /** Results removed here that malaysiapb.com may still show; sent as deletions, then forgotten. */
+  deletedResults: z.array(z.object({ matchId: z.string().min(1).max(64), deletedAt: z.string() })).max(1000).default([])
 });
 
 export const matchListsStateSchema = z.object({
@@ -129,6 +148,7 @@ export const teamMappingRequestSchema = z.discriminatedUnion("action", [
 
 export type ScheduledSide = z.infer<typeof scheduledSideSchema>;
 export type ScheduledGame = z.infer<typeof scheduledGameSchema>;
+export type GameResult = z.infer<typeof gameResultSchema>;
 export type MatchList = z.infer<typeof matchListSchema>;
 export type MatchListsState = z.infer<typeof matchListsStateSchema>;
 export type ManualSchedule = z.infer<typeof manualScheduleSchema>;
@@ -184,10 +204,15 @@ export function bestOfFromNotes(notes: string): MatchBestOf {
 }
 
 
+/** The game's number as people write it: its label ("1.2") or its schedule number ("23"); "" for a break. */
+export function gameNumberText(game: Pick<ScheduledGame, "gameId" | "gameLabel">) {
+  return (game.gameLabel ?? "").trim() || (game.gameId === null ? "" : String(game.gameId));
+}
+
 /** "Game 23", or "Rookie 23" in a list with more than one division, where game numbers repeat per division. */
 export function gameTitle(game: ScheduledGame, divided = false) {
-  if (game.gameId === null) return game.stage || "Break";
-  return divided && game.division.trim() ? `${game.division.trim()} ${game.gameId}` : `Game ${game.gameId}`;
+  if (!gameNumberText(game)) return game.stage || "Break";
+  return divided && game.division.trim() ? `${game.division.trim()} ${gameNumberText(game)}` : `Game ${gameNumberText(game)}`;
 }
 
 /** "Quarter 2" → "Quarter"; the 3rd place game and the final share "3rd place & Final", as they are played as a pair. */

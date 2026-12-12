@@ -21,6 +21,7 @@ function game(id: string, gameId: number | null, home: string, away: string, bes
   return {
     id,
     gameId,
+    gameLabel: "",
     time: "",
     minutes: 5,
     division: "Premier",
@@ -30,7 +31,8 @@ function game(id: string, gameId: number | null, home: string, away: string, bes
     away: { label: away, teamId: null, name: "" },
     bestOf,
     notes: "",
-    turnGroup: null
+    turnGroup: null,
+    result: null
   };
 }
 
@@ -41,7 +43,8 @@ const list: MatchList = {
   backToBackGroups: [],
   createdAt: "",
   updatedAt: "",
-  games: [game("g1", 1, "KOVRA UD", "K INTIKAM"), game("b1", null, "Break", ""), game("g2", 2, "Loco Legion", "EJPC JR"), game("q1", 63, "Rank 1", "Rank 8", 3)]
+  games: [game("g1", 1, "KOVRA UD", "K INTIKAM"), game("b1", null, "Break", ""), game("g2", 2, "Loco Legion", "EJPC JR"), game("q1", 63, "Rank 1", "Rank 8", 3)],
+  deletedResults: []
 };
 
 describe("match list helpers", () => {

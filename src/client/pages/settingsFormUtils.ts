@@ -4,6 +4,7 @@ import type { AppSettings } from "../../shared/theme";
 export const settingsFormFields = [
   "liveSource",
   "upstreamBaseUrl",
+  "liveTransport",
   "pollIntervalMs",
   "manualGameClockSeconds",
   "manualBreakClockSeconds",

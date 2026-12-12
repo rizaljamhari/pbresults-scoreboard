@@ -108,3 +108,93 @@ describe("match lists", () => {
     expect(storage.getMatchListsState().lists.map((list) => list.name)).toEqual(["Day 2"]);
   });
 });
+
+describe("results on match lists", () => {
+  const finished = (matchId: string, home: [string, number], away: [string, number]) => ({
+    matchId,
+    home: { tabletName: home[0], teamId: null, score: home[1] },
+    away: { tabletName: away[0], teamId: null, score: away[1] },
+    endedAt: "2026-12-12T03:15:00.000Z"
+  });
+
+  it("fills a scheduled game the right way round, appends unknown pairs with the tags above, and corrects by match id", () => {
+    const list = matchLists.createMatchList({
+      name: "Day 1",
+      games: [{ ...game(1, "ALPHA", "BRAVO"), division: "Pro", stage: "Group A" } as ScheduledGame]
+    });
+    let n = 0;
+    const newId = () => `new-${++n}`;
+
+    // The scheduled game, which this match played with BRAVO as home.
+    let step = matchLists.applyFinishedMatch(list, finished("m1", ["BRAVO", 1], ["ALPHA", 3]), newId);
+    expect(step.games[0].result).toMatchObject({ matchId: "m1", home: 3, away: 1 });
+
+    // Not on the schedule: appended, taking the division and stage of the game before it.
+    step = matchLists.applyFinishedMatch({ ...list, games: step.games }, finished("m2", ["CHARLIE", 2], ["DELTA", 2]), newId);
+    expect(step.games).toHaveLength(2);
+    expect(step.games[1]).toMatchObject({ gameId: 2, division: "Pro", stage: "Group A", home: { label: "CHARLIE" }, result: { home: 2, away: 2 } });
+
+    // The same match ends again with a corrected score: same row.
+    step = matchLists.applyFinishedMatch({ ...list, games: step.games }, finished("m2", ["CHARLIE", 3], ["DELTA", 2]), newId);
+    expect(step.games).toHaveLength(2);
+    expect(step.games[1].result).toMatchObject({ home: 3, away: 2 });
+  });
+
+  it("numbers appended games by deck round and pair: the partner's round, else the next one", () => {
+    let games = matchLists.createMatchList({ name: "Deck", games: [] }).games;
+    const list = () => matchLists.createMatchList({ name: "Deck", games: [] });
+    const play = (matchId: string, slot: 1 | 2, partnerMatchId: string | null, teams: [string, string]) => {
+      games = matchLists.applyFinishedMatch({ ...list(), games }, { ...finished(matchId, [teams[0], 1], [teams[1], 0]), deck: { slot, partnerMatchId } }, () => matchId).games;
+    };
+    play("a", 1, "b", ["A", "B"]);
+    play("b", 2, "a", ["C", "D"]);
+    play("c", 2, "d", ["G", "H"]); // the second pair of the next deck can finish first
+    play("d", 1, "c", ["E", "F"]);
+    play("e", 1, null, ["I", "J"]);
+    expect(games.map((item) => item.gameLabel)).toEqual(["1.1", "1.2", "2.2", "2.1", "3.1"]);
+  });
+
+  it("keeps results through a whole-list save made from an older copy", () => {
+    const list = matchLists.createMatchList({ name: "Day 2", games: [game(1, "ALPHA", "BRAVO")] });
+    const stale = list.games;
+    matchLists.setGameResult(list.id, list.games[0].id, { home: 3, away: 1 });
+    const recorded = matchLists.applyFinishedMatch(storage.getMatchListsState().lists.find((item) => item.id === list.id)!, finished("m9", ["X", 1], ["Y", 0]), () => "added");
+    storage.saveMatchListsState({
+      ...storage.getMatchListsState(),
+      lists: storage.getMatchListsState().lists.map((item) => (item.id === list.id ? { ...item, games: recorded.games } : item))
+    });
+
+    const saved = matchLists.updateMatchList(list.id, { name: "Day 2", games: stale.map((item) => ({ ...item, stage: "Final" })) });
+    expect(saved.games.map((item) => [item.stage, item.result?.home ?? null])).toEqual([
+      ["Final", 3],
+      ["", 1]
+    ]);
+  });
+
+  it("starts a list for the day when none is active", () => {
+    matchLists.setActiveMatchList(null);
+    const list = matchLists.recordFinishedMatch(finished("m10", ["ALPHA", 1], ["BRAVO", 0]));
+    expect(list.name).toMatch(/^Results /);
+    expect(storage.getMatchListsState().activeListId).toBe(list.id);
+    expect(list.games[0].result).toMatchObject({ home: 1, away: 0 });
+  });
+});
+
+describe("removed results", () => {
+  it("are remembered for the website until it deletes them, and recording the match again cancels that", () => {
+    const list = matchLists.createMatchList({ name: "Day 3", games: [game(1, "ALPHA", "BRAVO"), game(2, "CHARLIE", "DELTA")] });
+    let current = matchLists.setGameResult(list.id, list.games[0].id, { home: 1, away: 0 });
+    const first = current.games[0].result!.matchId;
+    current = matchLists.setGameResult(list.id, list.games[1].id, { home: 2, away: 2 });
+    const second = current.games[1].result!.matchId;
+
+    current = matchLists.setGameResult(list.id, list.games[0].id, { home: 2, away: 0 });
+    expect(current.deletedResults).toEqual([]);
+    current = matchLists.clearGameResult(list.id, list.games[0].id);
+    current = matchLists.deleteGame(list.id, list.games[1].id);
+    expect(current.deletedResults.map((item) => item.matchId)).toEqual([first, second]);
+
+    matchLists.markDeletionSynced(list.id, first);
+    expect(storage.getMatchListsState().lists.find((item) => item.id === list.id)!.deletedResults.map((item) => item.matchId)).toEqual([second]);
+  });
+});

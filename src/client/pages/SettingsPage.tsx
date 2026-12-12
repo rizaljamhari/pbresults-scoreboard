@@ -48,7 +48,8 @@ export function SettingsPage() {
   const hasUnsavedChanges = Boolean(settings.data && draft && !areSettingsEqual(draft, settings.data));
   const manualDraft = draft?.liveSource === "manual";
   // Only the active source's fields can block a save.
-  const intervalError = draft && !manualDraft ? pollIntervalError(draft.pollIntervalMs) : null;
+  const streamDraft = draft?.liveTransport === "stream";
+  const intervalError = draft && !manualDraft && !streamDraft ? pollIntervalError(draft.pollIntervalMs) : null;
   const gameClockError = draft && manualDraft ? durationError(draft.manualGameClockSeconds, 5999) : null;
   const breakClockError = draft && manualDraft ? durationError(draft.manualBreakClockSeconds, 5999) : null;
   const timeoutError = draft && manualDraft ? durationError(draft.manualTimeoutSeconds, 3600) : null;
@@ -398,7 +399,7 @@ export function SettingsPage() {
                     </>
                   ) : (
                     <>
-                      <SettingRow title="PBResults address" hint="Where the scoreboard reads /live from." htmlFor="set-upstream">
+                      <SettingRow title="PBResults address" hint="The PBResults tablet's address, for example http://192.168.1.20:5000." htmlFor="set-upstream">
                         <input
                           id="set-upstream"
                           className="pba-input"
@@ -407,9 +408,27 @@ export function SettingsPage() {
                         />
                       </SettingRow>
                       <SettingRow
+                        title="Connection"
+                        hint={
+                          streamDraft
+                            ? "The tablet sends each change the moment it happens. Try this if the clock stutters."
+                            : "The scoreboard asks the tablet for the score on a timer."
+                        }
+                      >
+                        <Segmented
+                          label="Connection"
+                          value={draft.liveTransport}
+                          options={[
+                            { value: "poll", label: "Polling" },
+                            { value: "stream", label: "Stream" }
+                          ]}
+                          onChange={(liveTransport) => patch({ liveTransport })}
+                        />
+                      </SettingRow>
+                      {streamDraft ? null : (
+                      <SettingRow
                         title="Check the feed every"
                         htmlFor="set-poll-interval"
-                       
                         hint={
                           intervalError ? (
                             <span className="pba-inline-warning" role="alert">
@@ -436,6 +455,7 @@ export function SettingsPage() {
                           <span>ms</span>
                         </label>
                       </SettingRow>
+                      )}
                     </>
                   )}
                 </div>

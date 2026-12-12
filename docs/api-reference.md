@@ -45,6 +45,8 @@ type AppSettings = {
   publishedThemeId: string | null;
   pollEnabled: boolean;
   pollIntervalMs: number;
+  /** How the PBResults feed is read: "poll" asks `/live` every pollIntervalMs; "stream" listens on the tablet's `/stream` WebSocket. pollEnabled starts and stops either. */
+  liveTransport: "poll" | "stream";
   /** Where match data comes from. "manual" stops polling and puts the manual match on air. */
   liveSource: "pbresults" | "manual";
   /** Manual scoring: what Reset and Next match set the game clock to (1–5999 s, default 600). */
@@ -567,6 +569,44 @@ Returns:
 Effect:
 - asks the poller to fetch immediately
 - works even if polling is paused
+
+## malaysiapb.com live score endpoints
+
+The scoreboard pushes live scores and results to an event page on malaysiapb.com. Each match list (an event day) can hold a push key, created on the event's admin page there; the key decides the event, and day lists of one event can share it. Keys and the site address are stored in `secrets/website.json` (outside `data/`, so never in exports or backups). Only the real source is sent (PBResults feed or manual scoring), never rehearsal frames. The push contract (v1) is `WebsitePush` in `src/shared/website.ts`, shared with the malaysiapb-next repo.
+
+Results are recorded whether or not publishing is on. When a match ends (`END` during `BREAK`, the pit TV winner rule; draws included), its result is written onto the **active match list**: over its own earlier result (same `matchId`: a correction), else onto the first unplayed game with the same two teams, else as a new game at the end that takes the division and stage of the game above it. A new game is numbered by deck: `"2.1"` is the second set of pairs on the deck, the pair that played first, and `"2.2"` its other pair. The number is editable on Matches and is sent as `gameNumber` (its label, else its schedule number). With no active list, a list named for the day is started and made active.
+
+While publishing, to `POST <url>/api/live/push` with `Authorization: Bearer <key>`:
+- `kind: "state"` with the active list's key, on every change (each clock tick) and again every 10 s when nothing changes. Nothing while the feed is not live, so the site shows the card as paused.
+- `kind: "result"` with its own list's key, for every stored result whose current form (teams, score, division, stage, game number) the site has not accepted. Edits on Matches re-send it; failures retry every 5 s.
+- `kind: "result-deleted"` (`matchId`) for each result cleared or removed here; the list keeps it in `deletedResults` until the site accepts it. Deleting a whole list does not delete its results on the site.
+- `kind: "offline"` when publishing stops.
+
+`matchId` stays the same for a pair while it is on the deck, in either slot (`main` and `second` swap every point). A pair that leaves and comes back is a new match.
+
+### `GET /api/website`
+
+Returns `WebsiteStatus`: `{ publishing, activeListId, activeListName, hasKey, keyHint, keyHints, url, connection: "off" | "waiting" | "ok" | "error", lastError, unsentResults }`. Keys themselves are never returned, only their last four characters. Changes are announced with the `website.changed` app event.
+
+### `PUT /api/website/keys/:listId` / `DELETE /api/website/keys/:listId`
+
+Body for PUT: `{ "pushKey": "..." }`. Saves or removes a list's key. Removing the active list's key stops publishing. Refused (403) from remote access.
+
+### `POST /api/website/keys/:listId/send`
+
+Body: `{ "all": false }`. Sends that list's results and deletions the site lacks now, without Publish and without the live score, for corrections after the event. `all: true` sends every result again first. Returns `{ "sent": n }`, or 502 with the error.
+
+### `PUT /api/website/url`
+
+Body: `{ "url": "https://malaysiapb.com" }`. For testing against another site. Refused (403) from remote access.
+
+### `POST /api/website/publish/start` / `POST /api/website/publish/stop`
+
+The Operations switch. Publishing is off at every server start. Start returns 409 without an active list that has a key.
+
+### `PUT /api/match-lists/:id/games/:gameId/result` / `DELETE .../result` / `DELETE /api/match-lists/:id/games/:gameId`
+
+Set (`{ "home": 3, "away": 1 }`, by team) or clear a game's result, or remove a game with its result. Results change only here: `PUT /api/match-lists/:id` keeps each game's stored result, and keeps games that got a result after the page loaded.
 
 ### `POST /api/themes/:id/versions`
 

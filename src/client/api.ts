@@ -27,6 +27,7 @@ import type { ScoreboardState } from "../shared/scoreboard";
 import type { ManualMatchAction, ManualMatchView } from "../shared/manualMatch";
 import type { MatchList, MatchListsState, ParsedSchedule, ScheduledGame, TeamMappingRequest } from "../shared/matchList";
 import type { AiProviderId, AiSettingsUpdate, AiSettingsView, ThemeEditRequest, ThemeEditResponse } from "../shared/aiAssistant";
+import type { WebsiteStatus } from "../shared/website";
 import { REMOTE_ACCESS_CONFIRMATIONS, type LocalRemoteAccessStatus, type RemoteAccessStatus } from "../shared/remoteAccess";
 
 type UploadProcessingInfo = {
@@ -167,6 +168,16 @@ export const api = {
       body: JSON.stringify({ listId })
     }).then(handle<MatchListsState>),
   /** Links, creates or keeps as text one printed team name across the whole list. */
+  setGameResult: (listId: string, gameId: string, score: { home: number; away: number }) =>
+    fetch(`/api/match-lists/${encodeURIComponent(listId)}/games/${encodeURIComponent(gameId)}/result`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(score)
+    }).then(handle<MatchList>),
+  clearGameResult: (listId: string, gameId: string) =>
+    fetch(`/api/match-lists/${encodeURIComponent(listId)}/games/${encodeURIComponent(gameId)}/result`, { method: "DELETE" }).then(handle<MatchList>),
+  deleteMatchListGame: (listId: string, gameId: string) =>
+    fetch(`/api/match-lists/${encodeURIComponent(listId)}/games/${encodeURIComponent(gameId)}`, { method: "DELETE" }).then(handle<MatchList>),
   mapMatchListTeam: (listId: string, request: TeamMappingRequest) =>
     fetch(`/api/match-lists/${encodeURIComponent(listId)}/team-mapping`, {
       method: "POST",
@@ -231,6 +242,24 @@ export const api = {
       body: JSON.stringify(config)
     }).then(handle<BackupStatus>),
   // Local-only fields (configuration source, credentials) are present only on the scoreboard computer.
+  getWebsiteStatus: () => fetch("/api/website", { cache: "no-store" }).then(handle<WebsiteStatus>),
+  saveWebsiteKey: (listId: string, pushKey: string) =>
+    fetch(`/api/website/keys/${encodeURIComponent(listId)}`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ pushKey })
+    }).then(handle<WebsiteStatus>),
+  removeWebsiteKey: (listId: string) => fetch(`/api/website/keys/${encodeURIComponent(listId)}`, { method: "DELETE" }).then(handle<WebsiteStatus>),
+  sendWebsiteResults: (listId: string, all: boolean) =>
+    fetch(`/api/website/keys/${encodeURIComponent(listId)}/send`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ all })
+    }).then(handle<{ sent: number }>),
+  saveWebsiteUrl: (url: string) =>
+    fetch("/api/website/url", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ url }) }).then(handle<WebsiteStatus>),
+  startWebsitePublishing: () => fetch("/api/website/publish/start", { method: "POST" }).then(handle<WebsiteStatus>),
+  stopWebsitePublishing: () => fetch("/api/website/publish/stop", { method: "POST" }).then(handle<WebsiteStatus>),
   getRemoteAccessStatus: () => fetch("/api/remote-access/status", { cache: "no-store" }).then(handle<RemoteAccessStatus | LocalRemoteAccessStatus>),
   getAiSettings: () => fetch("/api/ai/settings").then(handle<AiSettingsView>),
   updateAiSettings: (change: AiSettingsUpdate) =>
