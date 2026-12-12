@@ -27,6 +27,7 @@ The onsite application remains the source of truth. Cloud services may add conve
 | 5 | Additional backup and remote-access providers | Medium | Medium | Proposed |
 | 6 | Schedule sync to malaysiapb.com | High | Medium | Proposed |
 | 7 | Multiple scoreboard nodes (master and followers) | High | High | Proposed |
+| 8 | Master overview of field nodes with remote operator actions | High | High | Designed; not started |
 
 Automatic local backup is a dependency of safe update installation. Feature 1 therefore includes a narrowly scoped pre-update safety snapshot, while the complete scheduled-backup product remains Feature 3.
 
@@ -412,6 +413,48 @@ An event can run the scoreboard on several machines (for example one per field) 
 
 - Size limits and storage on the site (R2 for files by hash).
 - Without internet, every node keeps working on its last copy.
+
+## Feature 8: master overview of field nodes
+
+### Outcome
+
+The crew master laptop shows every field laptop of its crew on one page (deck, score, clock, Now playing game, feed status) and can fix the data around a game on any of them, as the field operator would. The overview and its controls live on the master, never on malaysiapb.com. Many venues have only a local LAN and no internet, so direct LAN control comes first; the site only relays messages, as a fallback for laptops that have internet but no shared network with the master. Traffic is tiny (about 1–2 KB/s per node); Wi-Fi range between fields is the real limit.
+
+### Decisions (2026-12-12)
+
+**What the master can do on a field laptop**
+- Link a tablet name to a team and remove a link, pick the Now playing game for a pair on the deck, turn publishing to malaysiapb.com on and off, and restart the PBResults feed poll.
+- Not scoring, clocks, towel/base, finishing a match, overlay or Pit TV cues, settings or keys. What goes on air stays with the field operator.
+
+**Connection**
+- The master's browser talks only to its own server; the master's server talks to the field laptops. The same page works over the LAN and the relay.
+- Each field laptop connects out to the master and keeps the connection open; the master sends actions down it. Only the master needs Windows to allow incoming connections.
+- The master announces itself on the LAN every few seconds by UDP broadcast with its crew id. A field laptop with a node key of that crew connects when it hears it. If broadcasts are blocked, the operator types the master's address.
+
+**Trust**
+- Only laptops in a Feature 7 crew take part, and the Feature 8 master is the crew master.
+- The site gives every node key of a crew a shared crew secret while online, kept in `secrets/crew.json`. The master proves it holds the secret when a field laptop connects; actions are accepted only on a connection that passed. This works with no internet on the day.
+- The secret rotates when a site admin revokes a master key (failover). Laptops pick up the new one the next time they check their key online; until then an offline laptop still trusts the old master. If a field laptop hears two masters, it warns and stays with the one it is connected to.
+- Feature 8 does not close the open LAN: any device on the venue network can still open a field laptop's Operations page without logging in. Closing that is a separate decision for later.
+
+**Conflicts and what the field operator sees**
+- A master action runs through the same code path as the operator's click. No locks; the last change wins and both screens update from app events. If the target is gone (the pair left the deck), the master gets the same 409 the operator would.
+- Operations shows a "Master connected" chip, and each master action shows a toast (e.g. "Master picked Field B · Game 1.2"). No approval step; only leaving the crew stops the master.
+
+**Offline**
+- A field laptop that drops off turns grey on the master with "last seen 40 s ago" and keeps its last deck and score. Its actions are disabled and nothing is queued. It reconnects by itself when it hears the master again.
+
+**Overview page**
+- A **Fields** page in the master's admin nav, shown only on a crew master. One tile per field laptop, titled by its field (else its node name): deck, score, clock, Now playing game, feed and publishing status, tablet names not yet linked, and whether it is reached by LAN or relay. Actions open a side panel that reuses the Operations controls.
+- A mockup of the page is approved before it is built.
+
+**Relay through malaysiapb.com (phase 2)**
+- Ships after LAN control, using the same messages.
+- Plain HTTPS with node keys: each field laptop posts its status about every 2 s and picks up waiting actions; the master reads statuses and posts actions. The site keeps only the latest status per node and holds actions for about 10 s; nothing is stored long-term.
+- A field laptop uses the LAN whenever it hears the master there, switches to the relay after about 15 s without it, and back as soon as the LAN returns.
+- Site work (relay endpoints, crew secret on node keys, rotation on failover) is built by the malaysiapb agent after Rizal approves a mockup.
+
+**Release:** the release hold now also waits for Feature 8 phase 1 (LAN control).
 
 ## Suggested delivery sequence
 
