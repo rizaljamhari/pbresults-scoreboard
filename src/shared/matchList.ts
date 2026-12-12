@@ -70,6 +70,8 @@ export const matchListSchema = z.object({
   draft: z.boolean().default(true),
   /** Hash of the schedule as malaysiapb.com last accepted it; any change makes it differ, so it is sent again. */
   scheduleSentHash: z.string().max(100).nullable().default(null),
+  /** On a follower: a list the master does not have, kept by a pull because it holds results played here. */
+  onlyHere: z.boolean().default(false),
   /** Turn groups whose games play back to back (each to its end, in schedule order) instead of taking turns. */
   backToBackGroups: z.array(z.string().max(60)).default([]),
   createdAt: z.string(),

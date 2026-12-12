@@ -8,12 +8,14 @@ import type { AppSettings } from "../../shared/theme";
 import { Chip, SettingRow, Switch, Toolbar } from "../components/admin/kit";
 import { AiAssistantRows } from "../components/AiAssistantRows";
 import { BackupRows } from "../components/BackupRows";
+import { CrewRows } from "../components/CrewRows";
 import { RemoteAccessRows } from "../components/RemoteAccessRows";
 import { SoftwareUpdateRows } from "../components/SoftwareUpdateRows";
 import { SectionToc, useSectionNav } from "../components/SectionNav";
 
 const SECTIONS = [
   { id: "set-backup", label: "Backup and restore" },
+  { id: "set-crew", label: "Crew sync" },
   { id: "set-updates", label: "Software updates" },
   { id: "set-remote", label: "Remote access" },
   { id: "set-ai", label: "AI assistant" }
@@ -52,6 +54,13 @@ export function MaintenancePage() {
               <h2>Backup and restore</h2>
               <div className="pba-surface" style={{ overflow: "hidden" }}>
                 <BackupRows onRestored={(restored) => settings.setData(restored.settings)} />
+              </div>
+            </section>
+
+            <section className="pba-set-group" id="set-crew">
+              <h2>Crew sync</h2>
+              <div className="pba-surface" style={{ overflow: "hidden" }}>
+                <CrewRows />
               </div>
             </section>
 

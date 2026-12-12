@@ -15,7 +15,7 @@ import {
 } from "../shared/matchList.js";
 import { listExplicitTeamMatchNames, normalizeTeamName } from "../shared/teamMatching.js";
 import type { TeamRecord } from "../shared/theme.js";
-import { gamePlays, sideIs, type FinishedMatch, type FinishedTeam } from "../shared/website.js";
+import { gamePlays, sideIs, websiteResultFor, type FinishedMatch, type FinishedTeam, type SiteResult } from "../shared/website.js";
 import {
   createTeamRecord,
   getMatchListsState,
@@ -406,4 +406,36 @@ export function forgetSyncedResults(listId: string) {
       games: list.games.map((game) => (game.result ? { ...game, result: { ...game.result, syncedAs: null } } : game))
     })
   );
+}
+
+/**
+ * Results read back from malaysiapb.com (other machines' fields and followers) that this list lacks: each lands on its
+ * game by gameId, else as a new game. They count as sent, so they are not pushed back. Removed ones stay removed.
+ */
+export function mergeSiteResults(listId: string, results: SiteResult[], teams: TeamRecord[]): { list: MatchList; added: number } {
+  let list = requireList(getMatchListsState(), listId);
+  let added = 0;
+  const teamId = (name: string) => teams.find((team) => team.canonicalName === name)?.id ?? null;
+  for (const result of results) {
+    if (list.games.some((game) => game.result?.matchId === result.matchId)) continue;
+    if (list.deletedResults.some((item) => item.matchId === result.matchId)) continue;
+    const side = (team: SiteResult["left"]): FinishedTeam => ({ tabletName: team.tabletName || team.name, teamId: teamId(team.name), score: team.score });
+    const onList = result.gameId && list.games.some((game) => game.id === result.gameId && game.kind === "game" && !game.result);
+    const { games, gameId } = applyFinishedMatch(
+      list,
+      { matchId: result.matchId, home: side(result.left), away: side(result.right), endedAt: result.endedAt, rowId: onList ? result.gameId! : "" },
+      randomUUID
+    );
+    const synced = games.map((game) => {
+      if (game.id !== gameId || !game.result) return game;
+      return { ...game, result: { ...game.result, syncedAs: JSON.stringify(websiteResultFor(game, teams)) } };
+    });
+    list = { ...list, games: synced };
+    added += 1;
+  }
+  if (added) {
+    list = matchListSchema.parse({ ...list, updatedAt: new Date().toISOString() });
+    saveMatchListsState(replaceList(getMatchListsState(), list));
+  }
+  return { list, added };
 }

@@ -5,7 +5,7 @@ import { rehearsalStatusSchema } from "./rehearsal.js";
 import { scoreboardStateSchema } from "./scoreboard.js";
 import { manualMatchViewSchema } from "./manualMatch.js";
 
-export const appResourceDomains = ["settings", "themes", "assets", "teams", "backups", "remoteAccess", "matchLists", "website"] as const;
+export const appResourceDomains = ["settings", "themes", "assets", "teams", "backups", "remoteAccess", "matchLists", "website", "crew"] as const;
 export type AppResourceDomain = (typeof appResourceDomains)[number];
 
 export const appChangedEventTypes = [
@@ -17,7 +17,8 @@ export const appChangedEventTypes = [
   "backups.changed",
   "remote-access.changed",
   "match-lists.changed",
-  "website.changed"
+  "website.changed",
+  "crew.changed"
 ] as const;
 export type AppChangedEventType = (typeof appChangedEventTypes)[number];
 
@@ -33,7 +34,8 @@ export const appEventTypeToDomain: Record<AppChangedEventType, AppResourceDomain
   "backups.changed": "backups",
   "remote-access.changed": "remoteAccess",
   "match-lists.changed": "matchLists",
-  "website.changed": "website"
+  "website.changed": "website",
+  "crew.changed": "crew"
 };
 
 /** An Operations command to every pit TV: play a test moment, clear the current one, or show the edge guides. */
@@ -52,7 +54,8 @@ export const appResourceRevisionsSchema = z.object({
   backups: z.number().int().nonnegative().default(0),
   remoteAccess: z.number().int().nonnegative().default(0),
   matchLists: z.number().int().nonnegative().default(0),
-  website: z.number().int().nonnegative().default(0)
+  website: z.number().int().nonnegative().default(0),
+  crew: z.number().int().nonnegative().default(0)
 });
 
 const appEventCommonSchema = z.object({
@@ -91,7 +94,8 @@ export const appChangedEventSchema = z.discriminatedUnion("type", [
   appEventCommonSchema.extend({ type: z.literal("backups.changed"), ...changedEventFields }),
   appEventCommonSchema.extend({ type: z.literal("remote-access.changed"), ...changedEventFields }),
   appEventCommonSchema.extend({ type: z.literal("match-lists.changed"), ...changedEventFields }),
-  appEventCommonSchema.extend({ type: z.literal("website.changed"), ...changedEventFields })
+  appEventCommonSchema.extend({ type: z.literal("website.changed"), ...changedEventFields }),
+  appEventCommonSchema.extend({ type: z.literal("crew.changed"), ...changedEventFields })
 ]);
 
 export const appRealtimeEventSchema = z.discriminatedUnion("type", [
@@ -155,7 +159,8 @@ export const initialAppResourceRevisions: AppResourceRevisions = {
   backups: 0,
   remoteAccess: 0,
   matchLists: 0,
-  website: 0
+  website: 0,
+  crew: 0
 };
 
 export function parseAppEventMessage(eventType: string, data: string): AppEvent | null {

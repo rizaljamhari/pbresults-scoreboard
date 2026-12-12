@@ -86,7 +86,7 @@ describe("WebsitePublisher", () => {
     // Lists in memory; a finished match becomes a game on the active list, as the server's recorder does.
     const lists: MatchListsState = {
       activeListId: "day1",
-      lists: [{ id: "day1", name: "Day 1", sourceFileName: null, date: null, draft: true, scheduleSentHash: null, backToBackGroups: [], createdAt: "", updatedAt: "", games: [], deletedResults: [] }]
+      lists: [{ id: "day1", name: "Day 1", sourceFileName: null, date: null, draft: true, scheduleSentHash: null, onlyHere: false, backToBackGroups: [], createdAt: "", updatedAt: "", games: [], deletedResults: [] }]
     };
     let n = 0;
     const publisher = new WebsitePublisher({

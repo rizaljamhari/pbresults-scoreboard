@@ -71,6 +71,18 @@ export function WebsiteKeyControl({ list, onDraft }: { list: MatchList; onDraft:
     }
   }
 
+  async function getResults() {
+    setBusy(true);
+    try {
+      const { added } = await api.getWebsiteResults(listId);
+      showToast({ kind: "success", message: added ? `Added ${added === 1 ? "1 result" : `${added} results`} from malaysiapb.com.` : "This list already has every result on malaysiapb.com." });
+    } catch (error) {
+      showToast({ kind: "error", message: error instanceof Error ? error.message : "Couldn't get the results." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function sendSchedule() {
     const games = list.games.filter((game) => game.kind === "game");
     const ok = await confirmAction({
@@ -188,6 +200,14 @@ export function WebsiteKeyControl({ list, onDraft }: { list: MatchList; onDraft:
                 </Button>
                 <Button variant="ghost" disabled={busy} onClick={() => void send(true)}>
                   Resend all
+                </Button>
+                <Button
+                  variant="ghost"
+                  disabled={busy}
+                  title="Adds results other machines sent for this event, e.g. the other fields or followers"
+                  onClick={() => void getResults()}
+                >
+                  Get results
                 </Button>
               </div>
             </>

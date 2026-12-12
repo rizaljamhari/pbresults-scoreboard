@@ -602,7 +602,11 @@ Body: `{ "all": false }`. Sends that list's results and deletions the site lacks
 
 ### `POST /api/website/keys/:listId/schedule`
 
-Sends that list's schedule now, draft or not. Returns `{ "sent": true }`, `{ "sent": false }` when the site already has it, or 502 with the error.
+Sends that list's schedule now, draft or not. Returns `{ "sent": true }`, `{ "sent": false }` when the site already has it, or 502 with the error. A crew follower never sends schedules (the master does) and answers 502.
+
+### `POST /api/website/keys/:listId/results`
+
+Reads every result malaysiapb.com has for the list's event (`GET /api/live/results` with the list's push key), from any machine, and adds the ones the list lacks: on the game with the result's `gameId`, else as a new game. Added results count as sent, so they are not pushed back; results removed here stay removed. Returns `{ "added": n, "total": n }`, or 502 with the error.
 
 ### `PUT /api/website/url`
 
@@ -720,6 +724,32 @@ Effect:
 - updates local settings JSON
 - reconfigures live polling
 - when `liveSource` changes, switches what is on air at once: PBResults feed or the manual match (the Settings page asks first)
+- on a locked crew follower, 423 when anything other than this machine's own settings changes (see Crew sync)
+
+## Crew sync endpoints
+
+Several scoreboards (one per field) share one setup through malaysiapb.com. A crew has one master and any number of followers, each with a node key (`mpbn_…`) pasted on Maintenance → Crew sync. The key is stored in `secrets/crew.json`, outside exports and backups. Every route here except `GET` is refused (403) from remote access. Errors are `{ "message" }`, with 409 while another crew action runs, 423 when locked, and 502 when the site refuses or cannot be reached.
+
+The snapshot is `{ format: "pbresults-scoreboard.crew-snapshot", version: 1, appVersion, settings, themes, teams, assets: [{ asset, fileName, sha256 }], matchLists }`. Settings leave out this machine's own: `upstreamBaseUrl`, `pollEnabled`, `pollIntervalMs`, `liveTransport`, `liveSource`, `reduceMotion` and the update preferences. Asset files travel separately by SHA-256, so only new ones are uploaded or downloaded; downloads wait in `crew-cache/` until applied.
+
+### `GET /api/crew`
+
+`CrewStatus`: `configured`, `keyHint`, `crewName`, `role` (`"master"` / `"follower"` / null), `latest` (the site's latest `{ version, pushedAt, rollbackOf }` as last seen), `localVersion` / `localAt` (last pushed or applied here), `locked`, `busy` (the running action), `progress` (`{ done, total }` bytes), `pending` (a pulled version: `{ version, changes, kept }`), `lastError`. Changes announce `crew.changed` on `/api/events`.
+
+### `PUT /api/crew/key` / `DELETE /api/crew/key`
+
+Body for PUT: `{ "key": "mpbn_…" }`. Checked with the site (`GET /api/crew/me`) before it is saved; the site says the crew and role. A new follower key starts locked. DELETE leaves the crew; data stays.
+
+### `POST /api/crew/:action`
+
+- `refresh`: asks the site for the role and latest version.
+- `push` (master): uploads the asset files the site lacks, then the snapshot; it becomes the latest version.
+- `pull` (follower): downloads the latest snapshot and missing files, then holds it as `pending`.
+- `apply` (follower), body `{ "force": false }`: 409 while a match clock runs unless `force`. Takes a `pre-import` backup, then replaces themes, teams, assets, settings and match lists with the master's, keeping this machine's own settings, results the master's copy lacks (by `matchId`), lists only this machine has that hold results (marked `onlyHere`), tablet names linked to teams here, and the active list when the master has it. Locks setup again.
+- `discard`: drops the pending version.
+- `lock` / `unlock` (follower): unlocked lasts until the next apply.
+
+A locked follower refuses (423) changes to themes, teams, assets and match list setup. Scoring, results, the active list, linking tablet names (`/team-mapping`, `/api/operations/resolve`) and this machine's own settings stay open.
 
 ## Operations endpoints
 

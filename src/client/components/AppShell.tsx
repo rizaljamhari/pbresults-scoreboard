@@ -24,7 +24,7 @@ import {
 import { ToastViewport } from "./ToastViewport";
 import { ConfirmHost } from "../confirm";
 import { cn } from "../lib/utils";
-import { useAssets, useLiveState, useNow, useOverlayState, useRehearsal, useRemoteAccessStatus, useRuntimeVersionWatcher, useMatchLists, useSettings, useTeams, useThemes } from "../hooks";
+import { useAssets, useCrewStatus, useLiveState, useNow, useOverlayState, useRehearsal, useRemoteAccessStatus, useRuntimeVersionWatcher, useMatchLists, useSettings, useTeams, useThemes } from "../hooks";
 import { formatRemaining, formatRemoteConnections, formatTime } from "./RemoteAccessRows";
 import { api } from "../api";
 import { summarizeOverlays } from "../../shared/overlayHealth";
@@ -191,6 +191,7 @@ export function AppShell() {
           {/* Teams and Assets keep one page while their side panel opens different records, so the list and filters stay put. */}
           <RemoteAccessBanner />
           <RehearsalBanner />
+          <CrewLockBanner />
           <Outlet key={outletKey(location.pathname)} />
         </main>
         <ToastViewport />
@@ -289,6 +290,23 @@ function RemoteAccessBanner() {
           Manage
         </Link>
       ) : null}
+    </div>
+  );
+}
+
+/** On setup pages of a locked follower: the master manages them, so edits are refused until unlocked. */
+function CrewLockBanner() {
+  const crew = useCrewStatus();
+  const location = useLocation();
+  if (!crew.data?.locked || !/^\/admin\/(themes|teams|assets|matches|settings)/.test(location.pathname)) return null;
+  return (
+    <div className="pba-ra-banner pba-scope" role="status">
+      <Globe aria-hidden />
+      The master of {crew.data.crewName ?? "this crew"} manages this. Changes are locked here; scoring and results are not.
+      <span className="pba-grow" />
+      <Link className="pba-btn pba-btn--sm pba-btn--ghost" to="/admin/maintenance#set-crew">
+        Crew sync
+      </Link>
     </div>
   );
 }

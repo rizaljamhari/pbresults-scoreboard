@@ -12,9 +12,11 @@ import {
   deckTeams,
   finishedMatch,
   scheduledRowFor,
+  siteResultSchema,
   websiteResultFor,
   websiteScheduleFor,
   type FinishedMatch,
+  type SiteResult,
   type WebsitePush,
   type WebsiteStatus
 } from "../shared/website.js";
@@ -77,6 +79,8 @@ type Options = {
   onChange: (status: WebsiteStatus) => void;
   /** The active list's game manual scoring has loaded, if any: the main pair is playing it. */
   loadedRow?: () => string | null;
+  /** False on a crew follower: the master owns the schedules. */
+  sendsSchedules?: () => boolean;
   fetch?: typeof fetch;
   now?: () => number;
   newId?: () => string;
@@ -326,7 +330,7 @@ export class WebsitePublisher {
       const schedule = websiteScheduleFor(list, teams);
       const hash = scheduleHash(schedule);
       const schedules =
-        list.games.length && hash !== list.scheduleSentHash && (drafts || !list.draft) ? [{ kind: "schedule" as const, listId: list.id, key, schedule, hash }] : [];
+        list.games.length && hash !== list.scheduleSentHash && (drafts || !list.draft) && this.options.sendsSchedules?.() !== false ? [{ kind: "schedule" as const, listId: list.id, key, schedule, hash }] : [];
       const results = list.games.flatMap((game) => {
         const result = websiteResultFor(game, teams);
         const text = result ? JSON.stringify(result) : null;
@@ -340,6 +344,7 @@ export class WebsitePublisher {
   /** Sends one list's schedule now, draft or not, replacing the site's copy. */
   async sendSchedule(listId: string): Promise<{ sent: boolean }> {
     if (!this.config.keys[listId]) throw new Error("This list has no malaysiapb.com push key.");
+    if (this.options.sendsSchedules?.() === false) throw new Error("This machine follows a master: the master sends the schedule.");
     const item = this.unsent(listId, true).find((entry) => entry.kind === "schedule");
     try {
       if (item) await this.sendItem(item);
@@ -376,6 +381,24 @@ export class WebsitePublisher {
       this.emit();
     }
     return { sent };
+  }
+
+  /** Every result the site has for this list's event, from any machine (the push key reads its own event). */
+  async readResults(listId: string): Promise<SiteResult[]> {
+    const key = this.config.keys[listId];
+    if (!key) throw new Error("This list has no malaysiapb.com push key.");
+    let response: Response;
+    try {
+      response = await (this.options.fetch ?? fetch)(`${this.config.url}/api/live/results`, {
+        headers: { authorization: `Bearer ${key}` },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS * 4)
+      });
+    } catch {
+      throw new Error(`Can't reach ${new URL(this.config.url).host}. Check the internet connection.`);
+    }
+    if (response.status === 401 || response.status === 403) throw new Error("malaysiapb.com refused the push key. Check it on Matches.");
+    if (!response.ok) throw new Error(`malaysiapb.com answered ${response.status}.`);
+    return z.object({ results: z.array(siteResultSchema) }).parse(await response.json()).results;
   }
 
   private async sendItem(item: ReturnType<WebsitePublisher["unsent"]>[number]) {

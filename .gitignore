@@ -28,4 +28,5 @@ data/uploads/*
 backups/
 
 secrets/
+crew-cache/
 demo/

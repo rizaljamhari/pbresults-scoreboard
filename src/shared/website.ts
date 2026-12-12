@@ -208,6 +208,16 @@ export function buildWebsiteState(live: NormalizedLiveState, ids: MatchIds, team
  * switch every point and the feed lists teams in screen order, so with `sidesSwitched` the home team is on the right.
  */
 export type FinishedTeam = { tabletName: string; teamId: string | null; score: number };
+
+/** A result as malaysiapb.com gives it back (GET /api/live/results): pushed by any machine on the event. */
+export const siteResultSchema = z.object({
+  matchId: z.string().min(1),
+  gameId: z.string().nullable().optional(),
+  left: z.object({ name: z.string(), tabletName: z.string().default(""), score: z.number() }),
+  right: z.object({ name: z.string(), tabletName: z.string().default(""), score: z.number() }),
+  endedAt: z.string()
+});
+export type SiteResult = z.infer<typeof siteResultSchema>;
 /**
  * A schedule side is this team: the registry team when both have one, else the name. The tablet cuts names to 8
  * characters, so an 8-character tablet name also matches a longer printed name that starts with it.

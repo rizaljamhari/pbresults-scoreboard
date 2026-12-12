@@ -1870,6 +1870,22 @@ export async function buildAppPackage(reason: BackupReason, exportedAt = new Dat
   return { pkg, missingAssetIds };
 }
 
+/** Every stored asset whose file is on disk, with its SHA-256, for a crew snapshot. Missing files are left out. */
+export async function readAssetFiles(): Promise<Array<{ asset: StoredAsset; fileName: string; filePath: string; sha256: string; size: number }>> {
+  const files = [];
+  for (const record of readJson<StoredAssetRecord[]>(assetsPath, [])) {
+    const filePath = resolveStoredAssetPath(record);
+    let buffer: Buffer;
+    try {
+      buffer = await fsp.readFile(filePath);
+    } catch {
+      continue;
+    }
+    files.push({ asset: assetSchema.parse(record), fileName: path.basename(record.url), filePath, sha256: computeContentHash(buffer), size: buffer.length });
+  }
+  return files;
+}
+
 export async function exportAppPackage(reason: BackupReason = "export"): Promise<AppExportV2Package> {
   return (await buildAppPackage(reason)).pkg;
 }
@@ -1916,7 +1932,7 @@ export async function exportTeamRegistryPackage(): Promise<TeamRegistryExportPac
   });
 }
 
-type DecodedAsset = {
+export type DecodedAsset = {
   asset: StoredAsset;
   fileName: string;
   buffer: Buffer;
@@ -2064,22 +2080,40 @@ export function cleanupInterruptedRestores() {
  */
 export async function importAppPackage(raw: unknown): Promise<{ settings: AppSettings; themes: ThemeDefinition[] }> {
   const { pkg, assets } = validateAppPackage(raw);
-
-  const restoredThemes = withBuiltinThemes(pkg.themes.map((theme) => themeSchema.parse(theme)));
-  const restoredThemeIds = new Set(restoredThemes.map((theme) => theme.id));
-  const restoredTeams = pkg.teams.map((team) => teamRecordSchema.parse(team));
-  const publishedThemeExists = restoredThemes.some((theme) => theme.id === pkg.settings.publishedThemeId);
-  const restoredSettings = settingsSchema.parse({
-    ...pkg.settings,
-    publishedThemeId: publishedThemeExists ? pkg.settings.publishedThemeId : resolvePrimaryThemeId(restoredThemes)
+  return commitAppData({
+    settings: pkg.settings,
+    themes: pkg.themes,
+    teams: pkg.teams,
+    operations: pkg.version === 2 ? pkg.operations : { ...getOperationsState(), operatorTextOverrides: [] },
+    assets
   });
-  const restoredOperations: OperationsState =
-    pkg.version === 2
-      ? {
-          ...pkg.operations,
-          operatorTextOverrides: pkg.operations.operatorTextOverrides.filter((override) => restoredThemeIds.has(override.themeId))
-        }
-      : { ...getOperationsState(), operatorTextOverrides: [] };
+}
+
+/**
+ * Replaces settings, themes, teams, assets and operations state as one transaction: files are staged first, and a
+ * failure puts back every document and file. Used by restores and by pulling a crew's master snapshot.
+ */
+export async function commitAppData(input: {
+  settings: unknown;
+  themes: unknown[];
+  teams: unknown[];
+  operations: OperationsState;
+  assets: DecodedAsset[];
+}): Promise<{ settings: AppSettings; themes: ThemeDefinition[] }> {
+  const { assets } = input;
+  const restoredThemes = withBuiltinThemes(input.themes.map((theme) => themeSchema.parse(theme)));
+  const restoredThemeIds = new Set(restoredThemes.map((theme) => theme.id));
+  const restoredTeams = input.teams.map((team) => teamRecordSchema.parse(team));
+  const wanted = settingsSchema.parse(input.settings);
+  const publishedThemeExists = restoredThemes.some((theme) => theme.id === wanted.publishedThemeId);
+  const restoredSettings = settingsSchema.parse({
+    ...wanted,
+    publishedThemeId: publishedThemeExists ? wanted.publishedThemeId : resolvePrimaryThemeId(restoredThemes)
+  });
+  const restoredOperations: OperationsState = {
+    ...input.operations,
+    operatorTextOverrides: input.operations.operatorTextOverrides.filter((override) => restoredThemeIds.has(override.themeId))
+  };
   const restoredAssets: StoredAssetRecord[] = assets.map((item) => ({
     ...item.asset,
     filePath: path.join(uploadsDir, item.fileName)

@@ -10,9 +10,10 @@ import { z } from "zod";
 import { applyConsoleTitle } from "./consoleTitle.js";
 import { livePoller } from "./livePoller.js";
 import { operatorTextRuntime } from "./operatorTextRuntime.js";
-import { aiAssistantSecretPath, clientDistDir, logsDir, remoteAccessSecretPath, uploadsDir, websiteSecretPath } from "./runtimePaths.js";
+import { aiAssistantSecretPath, clientDistDir, crewCacheDir, crewSecretPath, logsDir, remoteAccessSecretPath, uploadsDir, websiteSecretPath } from "./runtimePaths.js";
+import { CrewError, CrewSync, changesSharedSettings, crewKeyInputSchema, isLockedSetupRoute } from "./crewSync.js";
 import { WebsitePublisher, websiteKeyInputSchema, websiteUrlInputSchema } from "./websitePublisher.js";
-import { forgetSyncedResults, markDeletionSynced, markResultSynced, markScheduleSynced, recordFinishedMatch } from "./matchLists.js";
+import { forgetSyncedResults, markDeletionSynced, markResultSynced, markScheduleSynced, mergeSiteResults, recordFinishedMatch } from "./matchLists.js";
 import { registerAiRoutes } from "./ai/aiRoutes.js";
 import { createAiSettingsStore } from "./ai/aiSettings.js";
 import { createChatgptAuth } from "./ai/chatgptAuth.js";
@@ -174,7 +175,24 @@ const websitePublisher = new WebsitePublisher({
     appEventHub.publish("match-lists.changed", [listId]);
   },
   onChange: () => appEventHub.publish("website.changed"),
+  sendsSchedules: (): boolean => crewSync.status().role !== "follower",
   loadedRow: () => (manualScoring() ? (manualMatch.getView().schedule?.gameKey ?? null) : null)
+});
+// Crew sync through malaysiapb.com: the master pushes its setup, followers pull it.
+const crewSync = new CrewSync({
+  filePath: crewSecretPath,
+  cacheDir: crewCacheDir,
+  siteUrl: (): string => websitePublisher.status().url,
+  clockRunning: () => {
+    const live = sourceState();
+    return live.sourceStatus === "ok" && (live.gameTimer.state === 2 || live.secondGameTimer?.state === 2);
+  },
+  afterBackup: (task) => backupService.runAfterSafetyBackup(task),
+  onApplied: () => {
+    publishFullRestore();
+    websitePublisher.listsChanged();
+  },
+  onChange: () => appEventHub.publish("crew.changed")
 });
 const unsubscribeLiveEventBridge = livePoller.subscribe(({ normalized, raw }) => {
   if (manualScoring()) return;
@@ -397,6 +415,12 @@ function findPreferredLanAddress() {
 
 // First, so every route and hook after it sees requests already classified as local or remote.
 registerRemoteRequestBoundary(app, { markers: remoteSessionMarkers, localOrigins: devClientOrigins });
+// A follower's setup is the master's: refuse changes to it while locked.
+app.addHook("preHandler", async (request, reply) => {
+  if (crewSync.locked() && isLockedSetupRoute(request.method, request.url)) {
+    return reply.code(423).send({ message: "The master manages this. Unlock this machine in Settings to change it here." });
+  }
+});
 // Gzip only: much smaller pages and API replies (notably through the remote-access tunnel's quota) for little CPU.
 // Images are already compressed and skipped; the hijacked event stream compresses itself, and only when remote.
 await app.register(compress, { global: true, encodings: ["gzip"], threshold: 1024 });
@@ -595,6 +619,9 @@ app.get("/api/live/raw", async () => livePoller.getState().raw);
 app.get("/api/settings", async () => getSettings());
 app.put("/api/settings", async (request, reply) => {
   const settings = settingsSchema.parse(request.body);
+  if (crewSync.locked() && changesSharedSettings(getSettings(), settings)) {
+    return reply.code(423).send({ message: "The master manages these settings. Unlock this machine in Settings to change them here." });
+  }
   const next = updateSettings(settings);
   reconfigureLiveSource();
   updateService.reconfigureAutomaticChecks();
@@ -619,6 +646,54 @@ app.post("/api/live/poll/stop", async () => {
   livePoller.reconfigure();
   appEventHub.publish("settings.changed");
   return next;
+});
+// Crew sync. The node key is a secret: only this computer may change it, not remote access.
+const crewOnsiteOnly = (request: FastifyRequest, reply: FastifyReply) =>
+  isOnsiteRequest(request) ? false : (reply.code(403).send({ message: "Change crew sync on the scoreboard computer." }), true);
+const crewFailure = (reply: FastifyReply, error: unknown) =>
+  reply.code(error instanceof CrewError ? error.statusCode : 500).send({ message: error instanceof Error ? error.message : "Crew sync failed." });
+app.get("/api/crew", async () => crewSync.status());
+app.put("/api/crew/key", async (request, reply) => {
+  if (crewOnsiteOnly(request, reply)) return reply;
+  const parsed = crewKeyInputSchema.safeParse(request.body);
+  if (!parsed.success) return reply.code(400).send({ message: parsed.error.issues[0]?.message ?? "Invalid node key." });
+  try {
+    return await crewSync.saveKey(parsed.data.key);
+  } catch (error) {
+    return crewFailure(reply, error);
+  }
+});
+app.delete("/api/crew/key", async (request, reply) => {
+  if (crewOnsiteOnly(request, reply)) return reply;
+  crewSync.removeKey();
+  return crewSync.status();
+});
+app.post("/api/crew/:action", async (request, reply) => {
+  if (crewOnsiteOnly(request, reply)) return reply;
+  const { action } = request.params as { action: string };
+  try {
+    if (action === "refresh") return await crewSync.refresh();
+    if (action === "push") return await crewSync.push();
+    if (action === "pull") return await crewSync.pull();
+    if (action === "apply") return await crewSync.apply(z.object({ force: z.boolean().default(false) }).parse(request.body ?? {}).force);
+    if (action === "discard") return (crewSync.discardPending(), crewSync.status());
+    if (action === "lock" || action === "unlock") return (crewSync.setUnlocked(action === "unlock"), crewSync.status());
+  } catch (error) {
+    return crewFailure(reply, error);
+  }
+  return reply.code(404).send({ message: "Unknown crew action." });
+});
+// Every machine's results for this list's event, read back from malaysiapb.com onto the list.
+app.post("/api/website/keys/:listId/results", async (request, reply) => {
+  const listId = (request.params as { listId: string }).listId;
+  try {
+    const results = await websitePublisher.readResults(listId);
+    const { added } = mergeSiteResults(listId, results, listTeamRecords());
+    if (added) appEventHub.publish("match-lists.changed", [listId]);
+    return { added, total: results.length };
+  } catch (error) {
+    return reply.code(502).send({ message: (error as Error).message });
+  }
 });
 // malaysiapb.com live scores. Keys are secrets: only this computer may change them, not remote access.
 app.get("/api/website", async () => websitePublisher.status());

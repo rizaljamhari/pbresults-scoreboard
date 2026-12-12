@@ -43,6 +43,7 @@ const list: MatchList = {
   date: null,
   draft: true,
   scheduleSentHash: null,
+  onlyHere: false,
   backToBackGroups: [],
   createdAt: "",
   updatedAt: "",

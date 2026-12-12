@@ -25,6 +25,9 @@ export const secretsDir = path.resolve(process.env.APP_SECRETS_DIR ?? path.join(
 export const remoteAccessSecretPath = path.join(secretsDir, "remote-access.json");
 export const aiAssistantSecretPath = path.join(secretsDir, "ai-assistant.json");
 export const websiteSecretPath = path.join(secretsDir, "website.json");
+export const crewSecretPath = path.join(secretsDir, "crew.json");
+/** Files a crew pull downloaded, by SHA-256, until they are applied. Outside data/, so never backed up. */
+export const crewCacheDir = path.resolve(path.join(appRootDir, "crew-cache"));
 
 export function isPathInside(parent: string, candidate: string): boolean {
   const relative = path.relative(path.resolve(parent), path.resolve(candidate));

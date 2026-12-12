@@ -28,6 +28,7 @@ import type { ManualMatchAction, ManualMatchView } from "../shared/manualMatch";
 import type { MatchList, MatchListsState, ParsedSchedule, ReimportSummary, ScheduledGame, TeamMappingRequest } from "../shared/matchList";
 import type { AiProviderId, AiSettingsUpdate, AiSettingsView, ThemeEditRequest, ThemeEditResponse } from "../shared/aiAssistant";
 import type { WebsiteStatus } from "../shared/website";
+import type { CrewStatus } from "../shared/crew";
 import { REMOTE_ACCESS_CONFIRMATIONS, type LocalRemoteAccessStatus, type RemoteAccessStatus } from "../shared/remoteAccess";
 
 type UploadProcessingInfo = {
@@ -273,6 +274,14 @@ export const api = {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ rowId })
     }).then(handle<WebsiteStatus>),
+  getWebsiteResults: (listId: string) =>
+    fetch(`/api/website/keys/${encodeURIComponent(listId)}/results`, { method: "POST" }).then(handle<{ added: number; total: number }>),
+  getCrewStatus: () => fetch("/api/crew", { cache: "no-store" }).then(handle<CrewStatus>),
+  saveCrewKey: (key: string) =>
+    fetch("/api/crew/key", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ key }) }).then(handle<CrewStatus>),
+  removeCrewKey: () => fetch("/api/crew/key", { method: "DELETE" }).then(handle<CrewStatus>),
+  crewAction: (action: "refresh" | "push" | "pull" | "apply" | "discard" | "lock" | "unlock", force = false) =>
+    fetch(`/api/crew/${action}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ force }) }).then(handle<CrewStatus>),
   stopWebsitePublishing: () => fetch("/api/website/publish/stop", { method: "POST" }).then(handle<WebsiteStatus>),
   getRemoteAccessStatus: () => fetch("/api/remote-access/status", { cache: "no-store" }).then(handle<RemoteAccessStatus | LocalRemoteAccessStatus>),
   getAiSettings: () => fetch("/api/ai/settings").then(handle<AiSettingsView>),
