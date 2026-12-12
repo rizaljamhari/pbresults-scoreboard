@@ -25,6 +25,8 @@ The onsite application remains the source of truth. Cloud services may add conve
 | 3 | Automatic local and cloud backups | Very high | Medium | Local phase implemented; S3 and Google Drive pending |
 | 4 | Temporary ngrok remote access | High | Medium | Planned; technical design complete |
 | 5 | Additional backup and remote-access providers | Medium | Medium | Proposed |
+| 6 | Schedule sync to malaysiapb.com | High | Medium | Proposed |
+| 7 | Multiple scoreboard nodes (master and followers) | High | High | Proposed |
 
 Automatic local backup is a dependency of safe update installation. Feature 1 therefore includes a narrowly scoped pre-update safety snapshot, while the complete scheduled-backup product remains Feature 3.
 
@@ -290,6 +292,103 @@ After the first backup and ngrok integrations are proven, add providers only in 
 - Cloudflare Tunnel when identity-based access or a managed domain is required
 
 Keep provider-specific credentials and lifecycle behavior behind narrow service boundaries. Do not build a general provider framework before the second implementation requires one.
+
+## Feature 6: schedule sync to malaysiapb.com
+
+### Outcome
+
+Matches filled in ahead of time on a match list appear on the event's malaysiapb.com page as a schedule. The event section there becomes **Schedule** plus **Match results**: a game moves from the schedule to the results when its result arrives.
+
+### Notes
+
+- Builds on the live-score push (contract v1, push key per match list). Schedule rows go out with the list's key, like results, and would need a new push kind on the site.
+- Each row needs a stable id so the site can match the scheduled game to its later result, and so edits and removals on Matches replace or remove the site's copy, as result deletions do today.
+- Applies to lists entered first (manual scoring, or a PBResults event whose schedule is known). Lists filled in as you go have nothing to send ahead.
+- The site needs an approved mockup before anything is built there.
+
+### Game matching
+
+The game being played must know which scheduled row it updates, so its live score and result land on that row instead of a new one.
+
+- Today a finished PBResults match fills the first unplayed row with the same two teams, else it appends a row. That works when each pair plays once; a pair that meets twice (group and final) or a name the tablet truncates can pick the wrong row or none.
+- Match the live game to its row while it is being played, not only when it ends, so the website shows the scheduled game as live.
+- Use order as a tie-breaker: the next unplayed row for those teams, in schedule order.
+- Let the operator see and correct the match on Operations or Matches ("Now playing: Game 1.2") when it is ambiguous or wrong.
+
+### Import from JSON
+
+Import matches and schedules from a JSON file with a documented, versioned format, alongside the existing PDF import.
+
+- The format is stable and published in the API reference, so other tools (spreadsheets, tournament software, the site) can produce it.
+- Each game carries its own stable id, which the scoreboard keeps, so re-importing an updated schedule updates the same rows and keeps their results instead of duplicating them.
+- Fields follow the match list: game number (text, e.g. "1.2"), time, division, stage, home and away team names, best of, notes, breaks.
+- Validation before anything changes, with a preview of what is added, changed and removed, like the restore preview.
+
+### Several fields (decisions 2026-12-12)
+
+Example: Laptop 1 runs Field A, Laptop 2 Field B, Laptop 3 Field C.
+
+- **One schedule per event day with a Field column.** One import; moving a game to another field is one cell edit. A single-field event leaves the column empty and works as today.
+- **Fields are defined on the site event** (Field A, B, C). Each push key belongs to one field. Importing a schedule checks its Field column against the event's fields and flags unknown names.
+- **A laptop knows its field from its push key.** Paste Field B's key and the site tells the laptop it is Field B; there is no separate setting to disagree with it. The push key therefore moves from per match list to per machine.
+- **Each laptop shows its own field's games** on Matches and Operations by default, with a "Show all fields" toggle. Game matching looks at this field's unplayed rows first.
+- **Only the master sends the schedule** to the site (all fields, stable game ids), so no two laptops overwrite each other. With a single laptop, it is its own master.
+- **Each field's laptop sends its own live score and results.** A result carries the game's stable id, so the site moves that game from Schedule to Results whichever field reported it.
+- **Site event page:** a field picker (All, A, B, C); each field shows its live card, Up next from its schedule, and its results. Needs an approved mockup first.
+- **Game moved to another field:** the master edits the Field cell and resends the schedule; laptops get it on their next pull from the master. A laptop playing a game not in its field's rows falls back to any unplayed row with the same teams, and warns the operator.
+
+### Detailed decisions (2026-12-12)
+
+**Build order:** Feature 6 for a single field, then Feature 7, then multi-field Feature 6 on top of both. Until then a multi-field event imports the same JSON schedule on every laptop and the schedule stays off the site.
+
+**Games**
+- Stable game id: ids from a JSON file are kept as given, rows without one (PDF import, typed on Matches, filled in as you go) get one, and an id never changes.
+- Game numbers are unique per field. With more than one field they are shown as "Field B · Game 1.2" on Matches, Operations, Pit TV and the site.
+- A schedule refers to fields by name, case-insensitive. The import checks names against the event's fields on the site and flags unknown ones.
+
+**Machines and keys**
+- The master can also run a field; a one-laptop event is its own master.
+- One push key per machine. On the update that introduces it, the active list's key becomes the machine key and other lists' keys are dropped with a notice.
+
+**Game matching**
+- The live game is matched to its row as soon as both teams are on the deck, by registry team (`teamId`), not the 8-character tablet name: this field's next unplayed row in schedule order first, then any field's unplayed row with a warning.
+- Operations shows "Now playing: Field B · Game 1.2" with a picker. The operator's choice wins until that pair leaves the deck.
+- A game picked from another field becomes this field's game: its result goes out under this field, and the master updates the row when it reads results back.
+- A game not on the schedule (filled in as you go, or a walk-on) gets a row on the laptop that played it; the master adds that row from the site when it reads results back.
+
+**Results**
+- Results are protected from schedule edits: if the master changes or deletes a played game, the result keeps its own teams and score, and the master sees which played games the change touches before sending.
+- Both the field laptop and the master can correct a result; the last edit wins on the site.
+
+**Schedule on malaysiapb.com**
+- The master sends schedule edits automatically, plus a **Send schedule** button with a preview.
+- A **Draft** switch on the match list holds back automatic sending while the master builds or reworks a schedule; turning it off sends the whole schedule. New lists start in Draft.
+- The public sees the schedule as soon as it is sent, days ahead of the event too.
+- Upcoming games show in schedule order with their printed time; no delay estimates.
+
+## Feature 7: multiple scoreboard nodes (master and followers)
+
+### Outcome
+
+An event can run the scoreboard on several machines (for example one per field) with the same configuration. The master is the chief staff's machine where all configuration happens; followers are operator machines that only run matches.
+
+### Decisions (2026-12-12)
+
+- **Transport:** everything goes through malaysiapb.com, system-wide rather than per event. The master uploads its data there; followers download it.
+- **Authentication:** node keys created on the site admin, revocable like push keys. A master key can upload; follower keys can only download. Pasted once per machine and kept in `secrets/`, outside exports and backups.
+- **What follows the master:** teams and logos, themes and assets, match lists, and settings. Per-machine values stay local: live feed address, ports, active list, push keys, node key, remote access and other secrets.
+- **When:** on demand. A follower presses **Pull from master** and sees a preview of what will change before anything is applied. Nothing changes by surprise during a live match.
+- **Local edits:** the master wins. If the follower has local changes, the preview says so and a local backup is taken before replacing them.
+- **Follower UI:** synced sections (themes, teams, settings, match list setup) are locked on a follower by default, with a note that the master manages them. An override button in Settings unlocks them for that machine. Operations, scoring and results stay usable.
+- **Results:** each field already pushes its results to malaysiapb.com with its push key. The master reads them back from the site onto its own lists, so the master holds every field's results.
+
+### Points to settle in the technical design
+
+- A follower's pull must not drop results it recorded that the master has not picked up yet: keep local results whose `matchId` the master's copy lacks.
+- The unit of transfer: probably backup v2 minus the per-machine values, with logo and asset files deduplicated by SHA-256 so a pull downloads only what changed.
+- Storage and size limits on the site, and who can read the uploaded data.
+- Without internet, every node keeps working on its last copy.
+- The site side needs an approved mockup (node keys admin, upload history) before it is built.
 
 ## Suggested delivery sequence
 
