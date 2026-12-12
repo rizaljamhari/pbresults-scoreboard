@@ -168,7 +168,7 @@ export const api = {
       body: JSON.stringify({ name: list.name, games: list.games, backToBackGroups: list.backToBackGroups, date: list.date, draft: list.draft })
     }).then(handle<MatchList>),
   sendWebsiteSchedule: (listId: string) =>
-    fetch(`/api/website/keys/${encodeURIComponent(listId)}/schedule`, { method: "POST" }).then(handle<{ sent: boolean }>),
+    fetch(`/api/website/lists/${encodeURIComponent(listId)}/schedule`, { method: "POST" }).then(handle<{ sent: boolean }>),
   deleteMatchList: (id: string) => fetch(`/api/match-lists/${encodeURIComponent(id)}`, { method: "DELETE" }).then(handle<void>),
   setActiveMatchList: (listId: string | null) =>
     fetch("/api/match-lists/active", {
@@ -252,15 +252,18 @@ export const api = {
     }).then(handle<BackupStatus>),
   // Local-only fields (configuration source, credentials) are present only on the scoreboard computer.
   getWebsiteStatus: () => fetch("/api/website", { cache: "no-store" }).then(handle<WebsiteStatus>),
-  saveWebsiteKey: (listId: string, pushKey: string) =>
-    fetch(`/api/website/keys/${encodeURIComponent(listId)}`, {
+  saveWebsiteKey: (pushKey: string) =>
+    fetch("/api/website/key", {
       method: "PUT",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ pushKey })
     }).then(handle<WebsiteStatus>),
-  removeWebsiteKey: (listId: string) => fetch(`/api/website/keys/${encodeURIComponent(listId)}`, { method: "DELETE" }).then(handle<WebsiteStatus>),
+  removeWebsiteKey: () => fetch("/api/website/key", { method: "DELETE" }).then(handle<WebsiteStatus>),
+  checkWebsiteKey: () => fetch("/api/website/key/check", { method: "POST" }).then(handle<WebsiteStatus>),
+  dismissWebsiteNotice: () => fetch("/api/website/notice/dismiss", { method: "POST" }).then(handle<WebsiteStatus>),
+  attachListToEvent: (listId: string) => fetch(`/api/website/lists/${encodeURIComponent(listId)}/attach`, { method: "POST" }).then(handle<WebsiteStatus>),
   sendWebsiteResults: (listId: string, all: boolean) =>
-    fetch(`/api/website/keys/${encodeURIComponent(listId)}/send`, {
+    fetch(`/api/website/lists/${encodeURIComponent(listId)}/send`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ all })
@@ -275,7 +278,7 @@ export const api = {
       body: JSON.stringify({ rowId })
     }).then(handle<WebsiteStatus>),
   getWebsiteResults: (listId: string) =>
-    fetch(`/api/website/keys/${encodeURIComponent(listId)}/results`, { method: "POST" }).then(handle<{ added: number; total: number }>),
+    fetch(`/api/website/lists/${encodeURIComponent(listId)}/results`, { method: "POST" }).then(handle<{ added: number; total: number }>),
   getCrewStatus: () => fetch("/api/crew", { cache: "no-store" }).then(handle<CrewStatus>),
   saveCrewKey: (key: string) =>
     fetch("/api/crew/key", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ key }) }).then(handle<CrewStatus>),

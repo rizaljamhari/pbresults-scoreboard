@@ -3,6 +3,7 @@ import {
   gameTitle,
   isPlaceholderLabel,
   matchListSchema,
+  sameField,
   sideStatus,
   scheduledGameSchema,
   type GameResult,
@@ -133,7 +134,7 @@ export function updateMatchList(
 }
 
 const scheduleFields = (game: ScheduledGame) =>
-  JSON.stringify([game.gameId, game.gameLabel, game.time, game.minutes, game.division, game.stage, game.kind, game.home.label, game.away.label, game.bestOf, game.notes]);
+  JSON.stringify([game.gameId, game.gameLabel, game.time, game.minutes, game.division, game.stage, game.field, game.kind, game.home.label, game.away.label, game.bestOf, game.notes]);
 
 /**
  * A newer version of a schedule file over a list made from it, matched by game id. Played games are protected: one the
@@ -149,12 +150,12 @@ export function reimportGames(current: ScheduledGame[], incoming: ScheduledGame[
   const games = incoming.map((next) => {
     const old = stored.get(next.id);
     if (!old) {
-      summary.added.push(gameTitle(next));
+      summary.added.push(gameTitle(next, false, true));
       return next;
     }
     const teamsChanged = !sameLabel(old.home.label, next.home.label) || !sameLabel(old.away.label, next.away.label);
     const keepTeams = Boolean(old.result) && teamsChanged;
-    if (keepTeams) summary.teamsKept.push(gameTitle(old));
+    if (keepTeams) summary.teamsKept.push(gameTitle(old, false, true));
     const merged: ScheduledGame = {
       ...next,
       home: keepTeams ? old.home : relink(old.home, next.home),
@@ -162,7 +163,7 @@ export function reimportGames(current: ScheduledGame[], incoming: ScheduledGame[
       turnGroup: old.turnGroup,
       result: old.result
     };
-    if (scheduleFields(merged) !== scheduleFields(old)) summary.changed.push(gameTitle(merged));
+    if (scheduleFields(merged) !== scheduleFields(old)) summary.changed.push(gameTitle(merged, false, true));
     return merged;
   });
 
@@ -170,10 +171,10 @@ export function reimportGames(current: ScheduledGame[], incoming: ScheduledGame[
   current.forEach((old, index) => {
     if (incomingIds.has(old.id)) return;
     if (!old.result) {
-      summary.removed.push(gameTitle(old));
+      summary.removed.push(gameTitle(old, false, true));
       return;
     }
-    summary.keptPlayed.push(gameTitle(old));
+    summary.keptPlayed.push(gameTitle(old, false, true));
     const before = current.slice(0, index).reverse().find((game) => games.some((item) => item.id === game.id));
     games.splice(before ? games.findIndex((item) => item.id === before.id) + 1 : 0, 0, old);
   });
@@ -279,7 +280,9 @@ export function applyFinishedMatch(list: MatchList, match: FinishedMatch, newId:
   const picked = match.rowId ? list.games.find((game) => game.id === match.rowId && game.kind === "game" && !game.result) : undefined;
   const target = own ?? picked ?? (match.rowId === "" ? undefined : list.games.find((game) => !game.result && gamePlays(game, match.home, match.away)));
   if (target) {
-    const filled = gamePlays(target, match.home, match.away) ? target : { ...target, home: side(match.home), away: side(match.away) };
+    const teamsFilled = gamePlays(target, match.home, match.away) ? target : { ...target, home: side(match.home), away: side(match.away) };
+    // A game another field's machine played becomes that field's game.
+    const filled = match.field && target.field && !sameField(target.field, match.field) ? { ...teamsFilled, field: match.field } : teamsFilled;
     return { games: list.games.map((game) => (game.id === target.id ? { ...filled, result: resultFor(filled) } : game)), gameId: target.id };
   }
   const previous = [...list.games].reverse().find((game) => game.kind === "game");
@@ -290,6 +293,7 @@ export function applyFinishedMatch(list: MatchList, match: FinishedMatch, newId:
     time: localTime(match.endedAt),
     division: previous?.division ?? "",
     stage: previous?.stage ?? "",
+    field: match.field ?? "",
     kind: "game",
     home: side(match.home),
     away: side(match.away)
@@ -387,6 +391,27 @@ export function markDeletionSynced(listId: string, matchId: string) {
   saveMatchListsState(replaceList(state, { ...list, deletedResults: list.deletedResults.filter((item) => item.matchId !== matchId) }));
 }
 
+/**
+ * The list belongs to this malaysiapb.com event. Moved from another event, everything in it counts as never sent, so
+ * the new event gets its schedule and results.
+ */
+export function setListEvent(listId: string, eventId: string) {
+  const state = getMatchListsState();
+  const list = state.lists.find((item) => item.id === listId);
+  if (!list || list.eventId === eventId) return;
+  const moved = list.eventId !== null;
+  const next = moved
+    ? {
+        ...list,
+        eventId,
+        scheduleSentHash: null,
+        deletedResults: [],
+        games: list.games.map((game) => (game.result ? { ...game, result: { ...game.result, syncedAs: null } } : game))
+      }
+    : { ...list, eventId };
+  saveMatchListsState(replaceList(state, next));
+}
+
 /** The website accepted this version of the list's schedule. */
 export function markScheduleSynced(listId: string, hash: string) {
   const state = getMatchListsState();
@@ -423,7 +448,7 @@ export function mergeSiteResults(listId: string, results: SiteResult[], teams: T
     const onList = result.gameId && list.games.some((game) => game.id === result.gameId && game.kind === "game" && !game.result);
     const { games, gameId } = applyFinishedMatch(
       list,
-      { matchId: result.matchId, home: side(result.left), away: side(result.right), endedAt: result.endedAt, rowId: onList ? result.gameId! : "" },
+      { matchId: result.matchId, home: side(result.left), away: side(result.right), endedAt: result.endedAt, rowId: onList ? result.gameId! : "", field: result.field ?? null },
       randomUUID
     );
     const synced = games.map((game) => {

@@ -13,12 +13,12 @@ import { Button, Chip, Dot, type Tone } from "./admin/kit";
 function describe(status: WebsiteStatus): { label: string; headline: string; detail: string; tone: Tone } {
   const off = (headline: string, detail: string) => ({ label: "Publish livescore OFF", headline, detail, tone: "neutral" as Tone });
   const on = (headline: string, detail: string, tone: Tone) => ({ label: "Publish livescore ON", headline, detail, tone });
-  if (!status.activeListId) return off("No active match list", "Its push key decides the event on malaysiapb.com.");
-  if (!status.hasKey) return off("No push key", `“${status.activeListName}” has no malaysiapb.com push key.`);
-  if (!status.publishing) return off("Not publishing", `Scores for “${status.activeListName}” are not being sent to malaysiapb.com.`);
+  const where = status.event ? `${status.field ? `${status.field} of ` : ""}“${status.event.name}”` : "malaysiapb.com";
+  if (!status.hasKey) return off("No push key", "This machine has no malaysiapb.com push key.");
+  if (!status.publishing) return off("Not publishing", `Scores for ${where} are not being sent.`);
   if (status.connection === "error") return on("Not reaching malaysiapb.com", status.lastError ?? "The last push failed.", "critical");
   if (status.connection === "waiting") return on("Waiting for the feed", "The feed is not live, so the event page shows the card as paused.", "warning");
-  return on("Live on malaysiapb.com", `Every change goes to the event page for “${status.activeListName}”.`, "ok");
+  return on("Live on malaysiapb.com", `Every change goes to the event page: ${where}.`, "ok");
 }
 
 /** Operations: the switch that sends live scores to malaysiapb.com. Off at every start, so test scores never leak. */
@@ -83,7 +83,7 @@ export function WebsitePublishControl() {
             </div>
           ) : (
             <p className="pba-hint">
-              Make a list active and paste the event's push key on <Link to="/admin/matches">Matches</Link>.
+              Paste this machine's push key from the event's admin page on <Link to="/admin/matches">Matches</Link>.
             </p>
           )}
         </Popover.Content>

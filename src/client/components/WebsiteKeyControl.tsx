@@ -5,12 +5,13 @@ import { api } from "../api";
 import { confirmAction } from "../confirm";
 import { useWebsiteStatus } from "../hooks";
 import { showToast } from "../toast";
-import type { MatchList } from "../../shared/matchList";
+import { listFields, sameField, type MatchList } from "../../shared/matchList";
 import { Button, Chip, Switch } from "./admin/kit";
 
 /**
- * A match list's malaysiapb.com push key: created on the event's admin page there, it decides which event this list's
- * live scores and results go to. Day lists of one event can share a key. Saved on this computer only, outside exports.
+ * This machine's malaysiapb.com push key, shown with the list open on Matches: created for one field on the event's
+ * admin page there, it decides the event and the field. A list belongs to one event; only lists of the key's event are
+ * sent. Saved on this computer only, outside exports.
  */
 export function WebsiteKeyControl({ list, onDraft }: { list: MatchList; onDraft: (draft: boolean) => void }) {
   const { id: listId, name: listName } = list;
@@ -19,13 +20,17 @@ export function WebsiteKeyControl({ list, onDraft }: { list: MatchList; onDraft:
   const [url, setUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   if (!status.data) return null;
-  const hint = status.data.keyHints[listId] ?? null;
+  const site = status.data;
+  const hint = site.keyHint;
+  const otherEvent = Boolean(site.event && list.eventId && list.eventId !== site.event.id);
+  const sendable = Boolean(hint && site.event && !otherEvent);
+  const unknownFields = site.fields.length ? listFields(list).filter((name) => !site.fields.some((field) => sameField(field, name))) : [];
 
   async function run(action: () => Promise<unknown>, success: string, failure: string) {
     setBusy(true);
     try {
       const next = await action();
-      if (next && typeof next === "object" && "keyHints" in next) status.setData?.(next as typeof status.data);
+      if (next && typeof next === "object" && "hasKey" in next) status.setData?.(next as NonNullable<typeof status.data>);
       showToast({ kind: "success", message: success });
       return true;
     } catch (error) {
@@ -38,17 +43,17 @@ export function WebsiteKeyControl({ list, onDraft }: { list: MatchList; onDraft:
 
   async function save() {
     if (!pushKey.trim() || busy) return;
-    if (await run(() => api.saveWebsiteKey(listId, pushKey.trim()), "Push key saved.", "Couldn't save the push key.")) setPushKey("");
+    if (await run(() => api.saveWebsiteKey(pushKey.trim()), "Push key saved.", "Couldn't save the push key.")) setPushKey("");
   }
 
   async function remove() {
     const confirmed = await confirmAction({
-      title: `Remove the push key from “${listName}”?`,
-      message: "Its live scores and results stop going to malaysiapb.com. Results stay on this list.",
+      title: "Remove this machine's push key?",
+      message: "Live scores and results stop going to malaysiapb.com. Results stay on the lists.",
       confirmLabel: "Remove key",
       tone: "danger"
     });
-    if (confirmed) await run(() => api.removeWebsiteKey(listId), "Push key removed.", "Couldn't remove the push key.");
+    if (confirmed) await run(() => api.removeWebsiteKey(), "Push key removed.", "Couldn't remove the push key.");
   }
 
   async function send(all: boolean) {
@@ -133,20 +138,48 @@ export function WebsiteKeyControl({ list, onDraft }: { list: MatchList; onDraft:
   return (
     <Popover.Root>
       <Popover.Trigger asChild>
-        <button type="button" className="pba-feed-trigger" title="Where this list's scores go on malaysiapb.com">
-          <Chip tone={hint ? "ok" : "neutral"}>
+        <button type="button" className="pba-feed-trigger" title="Where this machine's scores go on malaysiapb.com">
+          <Chip tone={!hint ? "neutral" : otherEvent || unknownFields.length || site.keyError ? "warning" : "ok"}>
             <Globe aria-hidden />
-            {hint ? "malaysiapb.com push key" : "No malaysiapb.com push key"}
+            {!hint
+              ? "No malaysiapb.com push key"
+              : otherEvent
+                ? "Another malaysiapb.com event"
+                : site.event
+                  ? `${site.field ? `${site.field} · ` : ""}${site.event.name}`
+                  : "malaysiapb.com push key"}
           </Chip>
         </button>
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content className="pba-scope pba-pop pba-feed-pop" align="end" sideOffset={6}>
+          {site.notice ? (
+            <p className="pba-inline-warning" role="status">
+              {site.notice}{" "}
+              <Button variant="ghost" disabled={busy} onClick={() => void run(() => api.dismissWebsiteNotice(), "Noted.", "Couldn't dismiss.")}>
+                OK
+              </Button>
+            </p>
+          ) : null}
           <p className="pba-feed-pop-status">
-            <b>{hint ? `Push key ends in “${hint}”` : "No push key"}</b>
-            Create a push key on the event's admin page on malaysiapb.com and paste it here. It decides which event this list's live scores and
-            results go to. Day lists of one event can use the same key. It is saved on this computer only, outside exports and backups.
+            <b>
+              {!hint
+                ? "No push key on this machine"
+                : site.event
+                  ? `${site.field ?? "This machine"} of “${site.event.name}” · key ends in “${hint}”`
+                  : `Push key ends in “${hint}”`}
+            </b>
+            Create a push key for this machine's field on the event's admin page on malaysiapb.com and paste it here. It decides the event and
+            the field for every list on this machine. It is saved on this computer only, outside exports and backups.
           </p>
+          {hint && site.keyError ? (
+            <p className="pba-inline-warning" role="alert">
+              {site.keyError}{" "}
+              <Button variant="ghost" disabled={busy} onClick={() => void run(() => api.checkWebsiteKey(), "Checked.", "Couldn't check the key.")}>
+                Check again
+              </Button>
+            </p>
+          ) : null}
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
             <input
               className="pba-input"
@@ -170,7 +203,34 @@ export function WebsiteKeyControl({ list, onDraft }: { list: MatchList; onDraft:
               </Button>
             ) : null}
           </div>
-          {hint && list.games.length ? (
+          {otherEvent ? (
+            <div style={{ display: "grid", gap: 6 }}>
+              <p className="pba-hint">
+                “{listName}” was used with another malaysiapb.com event, so nothing from it goes to “{site.event?.name}”.
+              </p>
+              <div className="pba-feed-pop-actions">
+                <Button
+                  disabled={busy}
+                  onClick={() =>
+                    void confirmAction({
+                      title: `Use “${listName}” with “${site.event?.name}”?`,
+                      message: "Its schedule and every result are sent to this event. The other event keeps what it already has.",
+                      confirmLabel: "Use with this event"
+                    }).then((ok) => (ok ? run(() => api.attachListToEvent(listId), "The list now goes to this event.", "Couldn't change the list's event.") : undefined))
+                  }
+                >
+                  Use with this event
+                </Button>
+              </div>
+            </div>
+          ) : null}
+          {sendable && unknownFields.length ? (
+            <p className="pba-inline-warning" role="alert">
+              malaysiapb.com does not know {unknownFields.map((name) => `“${name}”`).join(", ")}. The event's fields are{" "}
+              {site.fields.map((name) => `“${name}”`).join(", ")}. Fix the Field column, or add the field's key on the site.
+            </p>
+          ) : null}
+          {sendable && list.games.length ? (
             <div style={{ display: "grid", gap: 6 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <b style={{ flex: 1 }}>Schedule</b>
@@ -189,7 +249,7 @@ export function WebsiteKeyControl({ list, onDraft }: { list: MatchList; onDraft:
               ) : null}
             </div>
           ) : null}
-          {hint ? (
+          {sendable ? (
             <>
               <p className="pba-hint">
                 Corrections go out by themselves while publishing. After the event, send them here: no live score is shown.

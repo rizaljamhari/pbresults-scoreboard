@@ -4103,6 +4103,10 @@ tr[aria-selected="true"] .pba-row-open {
   flex: 1 1 0;
 }
 
+.pba-ml-tags .pba-ml-field {
+  flex: 0 0 84px;
+}
+
 .pba-ml-result {
   display: inline-flex;
   align-items: center;
@@ -4194,6 +4198,18 @@ tr[aria-selected="true"] .pba-row-open {
 
 .pba-ml-foot {
   padding: 12px 20px 20px;
+}
+
+/* This machine's field's games, with a switch to see every field. */
+.pba-ml-fieldbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 20px;
+}
+
+.pba-ml-fieldbar > .pba-hint:first-child {
+  flex: 1;
 }
 
 .pba-ml-picker-foot {

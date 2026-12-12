@@ -238,4 +238,37 @@ describe("removed results", () => {
     matchLists.markDeletionSynced(list.id, first);
     expect(storage.getMatchListsState().lists.find((item) => item.id === list.id)!.deletedResults.map((item) => item.matchId)).toEqual([second]);
   });
+
+  it("records a game under the field that played it, and resets what was sent when a list moves to another event", () => {
+    const finished = (matchId: string, home: [string, number], away: [string, number]) => ({
+      matchId,
+      home: { tabletName: home[0], teamId: null, score: home[1] },
+      away: { tabletName: away[0], teamId: null, score: away[1] },
+      endedAt: "2026-12-12T03:15:00.000Z"
+    });
+    const list = matchLists.createMatchList({
+      name: "Fields",
+      games: [{ ...game(1, "ALPHA", "BRAVO"), field: "Field A" } as ScheduledGame]
+    });
+    const played = { ...finished("m1", ["ALPHA", 3], ["BRAVO", 1]), field: "Field B", rowId: list.games[0].id };
+    let step = matchLists.applyFinishedMatch(list, played, () => "x");
+    expect(step.games[0]).toMatchObject({ field: "Field B", result: { matchId: "m1" } });
+    step = matchLists.applyFinishedMatch({ ...list, games: step.games }, { ...finished("m2", ["CHARLIE", 1], ["DELTA", 0]), field: "Field B" }, () => "x");
+    expect(step.games[1].field).toBe("Field B");
+
+    const saved = storage.getMatchListsState().lists.find((item) => item.id === list.id)!;
+    storage.saveMatchListsState({
+      ...storage.getMatchListsState(),
+      lists: storage.getMatchListsState().lists.map((item) =>
+        item.id === list.id ? { ...saved, games: step.games.map((g) => (g.result ? { ...g, result: { ...g.result, syncedAs: "sent" } } : g)), scheduleSentHash: "h" } : item
+      )
+    });
+    matchLists.setListEvent(list.id, "event-1");
+    let stored = storage.getMatchListsState().lists.find((item) => item.id === list.id)!;
+    expect(stored).toMatchObject({ eventId: "event-1", scheduleSentHash: "h" });
+    matchLists.setListEvent(list.id, "event-2");
+    stored = storage.getMatchListsState().lists.find((item) => item.id === list.id)!;
+    expect(stored).toMatchObject({ eventId: "event-2", scheduleSentHash: null });
+    expect(stored.games.every((g) => !g.result || g.result.syncedAs === null)).toBe(true);
+  });
 });

@@ -40,6 +40,8 @@ export const scheduledGameSchema = z.object({
   minutes: z.number().int().min(0).nullable().default(null),
   division: z.string().max(60).default(""),
   stage: z.string().max(80).default(""),
+  /** The field it is played on ("Field B"), as the site event names its fields; "" with one field. */
+  field: z.string().trim().max(40).default(""),
   kind: z.enum(["game", "break"]).default("game"),
   home: scheduledSideSchema.default({}),
   away: scheduledSideSchema.default({}),
@@ -72,6 +74,8 @@ export const matchListSchema = z.object({
   scheduleSentHash: z.string().max(100).nullable().default(null),
   /** On a follower: a list the master does not have, kept by a pull because it holds results played here. */
   onlyHere: z.boolean().default(false),
+  /** The malaysiapb.com event this list belongs to, set when it is used with this machine's push key. */
+  eventId: z.string().max(100).nullable().default(null),
   /** Turn groups whose games play back to back (each to its end, in schedule order) instead of taking turns. */
   backToBackGroups: z.array(z.string().max(60)).default([]),
   createdAt: z.string(),
@@ -234,10 +238,35 @@ export function gameNumberText(game: Pick<ScheduledGame, "gameId" | "gameLabel">
   return (game.gameLabel ?? "").trim() || (game.gameId === null ? "" : String(game.gameId));
 }
 
-/** "Game 23", or "Rookie 23" in a list with more than one division, where game numbers repeat per division. */
-export function gameTitle(game: ScheduledGame, divided = false) {
+/**
+ * "Game 23", or "Rookie 23" in a list with more than one division, where game numbers repeat per division; with more
+ * than one field (fielded), "Field B · Game 1.2", as numbers repeat per field.
+ */
+export function gameTitle(game: ScheduledGame, divided = false, fielded = false) {
   if (!gameNumberText(game)) return game.stage || "Break";
-  return divided && game.division.trim() ? `${game.division.trim()} ${gameNumberText(game)}` : `Game ${gameNumberText(game)}`;
+  const title = divided && game.division.trim() ? `${game.division.trim()} ${gameNumberText(game)}` : `Game ${gameNumberText(game)}`;
+  return fielded && game.field ? `${game.field} · ${title}` : title;
+}
+
+/** The fields a list's games are played on, in schedule order (names compared without case). */
+export function listFields(list: MatchList): string[] {
+  const seen = new Map<string, string>();
+  for (const game of list.games) if (game.kind === "game" && game.field && !seen.has(game.field.toLowerCase())) seen.set(game.field.toLowerCase(), game.field);
+  return [...seen.values()];
+}
+
+export function sameField(a: string, b: string) {
+  return a.trim().toLowerCase() === b.trim().toLowerCase();
+}
+
+/** The games one field plays: its own and those with no field (breaks, games filled in as you go). */
+export function onField(game: ScheduledGame, field: string | null) {
+  return !field || !game.field || sameField(game.field, field);
+}
+
+/** The list as one field sees it, for Next match and the deck: other fields' games left out. */
+export function fieldView(list: MatchList, field: string | null): MatchList {
+  return field && listFields(list).length > 1 ? { ...list, games: list.games.filter((game) => onField(game, field)) } : list;
 }
 
 /** "Quarter 2" → "Quarter"; the 3rd place game and the final share "3rd place & Final", as they are played as a pair. */

@@ -13,7 +13,7 @@ import { operatorTextRuntime } from "./operatorTextRuntime.js";
 import { aiAssistantSecretPath, clientDistDir, crewCacheDir, crewSecretPath, logsDir, remoteAccessSecretPath, uploadsDir, websiteSecretPath } from "./runtimePaths.js";
 import { CrewError, CrewSync, changesSharedSettings, crewKeyInputSchema, isLockedSetupRoute } from "./crewSync.js";
 import { WebsitePublisher, websiteKeyInputSchema, websiteUrlInputSchema } from "./websitePublisher.js";
-import { forgetSyncedResults, markDeletionSynced, markResultSynced, markScheduleSynced, mergeSiteResults, recordFinishedMatch } from "./matchLists.js";
+import { forgetSyncedResults, markDeletionSynced, markResultSynced, markScheduleSynced, mergeSiteResults, recordFinishedMatch, setListEvent } from "./matchLists.js";
 import { registerAiRoutes } from "./ai/aiRoutes.js";
 import { createAiSettingsStore } from "./ai/aiSettings.js";
 import { createChatgptAuth } from "./ai/chatgptAuth.js";
@@ -74,6 +74,7 @@ import { LiveGate } from "./liveGate.js";
 import { RehearsalRefusedError, RehearsalRunner } from "./rehearsalRunner.js";
 import { behindThreshold, overlayReportSchema } from "../shared/overlayHealth.js";
 import { pitsideCueSchema } from "../shared/appEvents.js";
+import { fieldView, type MatchListsState } from "../shared/matchList.js";
 import { scoreboardVisibilityRequestSchema } from "../shared/scoreboard.js";
 import { manualMatchActionSchema } from "../shared/manualMatch.js";
 import { ManualActionError, ManualMatchEngine } from "./manualMatch.js";
@@ -131,7 +132,12 @@ const manualMatch = new ManualMatchEngine({
   save: saveManualMatchState,
   getTeams: listTeamRecords,
   getSettings,
-  getMatchLists: getMatchListsState,
+  // This field's games only, so Next match never loads another field's game. Called on actions, after start-up.
+  getMatchLists: (): MatchListsState => {
+    const state = getMatchListsState();
+    const field: string | null = websitePublisher.field();
+    return { ...state, lists: state.lists.map((list) => fieldView(list, field)) };
+  },
   onMatchChange: (view) => appEventHub.publishManualMatchState(view)
 });
 const manualScoring = () => getSettings().liveSource === "manual";
@@ -175,6 +181,10 @@ const websitePublisher = new WebsitePublisher({
     appEventHub.publish("match-lists.changed", [listId]);
   },
   onChange: () => appEventHub.publish("website.changed"),
+  setListEvent: (listId, eventId) => {
+    setListEvent(listId, eventId);
+    appEventHub.publish("match-lists.changed", [listId]);
+  },
   sendsSchedules: (): boolean => crewSync.status().role !== "follower",
   loadedRow: () => (manualScoring() ? (manualMatch.getView().schedule?.gameKey ?? null) : null)
 });
@@ -684,7 +694,7 @@ app.post("/api/crew/:action", async (request, reply) => {
   return reply.code(404).send({ message: "Unknown crew action." });
 });
 // Every machine's results for this list's event, read back from malaysiapb.com onto the list.
-app.post("/api/website/keys/:listId/results", async (request, reply) => {
+app.post("/api/website/lists/:listId/results", async (request, reply) => {
   const listId = (request.params as { listId: string }).listId;
   try {
     const results = await websitePublisher.readResults(listId);
@@ -710,22 +720,42 @@ app.put("/api/website/deck/:matchId", async (request, reply) => {
 });
 const onsiteOnly = (request: FastifyRequest, reply: FastifyReply) =>
   isOnsiteRequest(request) ? false : (reply.code(403).send({ message: "Change malaysiapb.com push keys on the scoreboard computer." }), true);
-app.put("/api/website/keys/:listId", async (request, reply) => {
+// This machine's push key: it decides the event and the field.
+app.put("/api/website/key", async (request, reply) => {
   if (onsiteOnly(request, reply)) return reply;
-  const listId = (request.params as { listId: string }).listId;
-  if (!getMatchListsState().lists.some((list) => list.id === listId)) return reply.code(404).send({ message: "Match list not found" });
   const parsed = websiteKeyInputSchema.safeParse(request.body);
   if (!parsed.success) return reply.code(400).send({ message: parsed.error.issues[0]?.message ?? "Invalid push key." });
-  websitePublisher.saveKey(listId, parsed.data.pushKey);
+  try {
+    await websitePublisher.saveKey(parsed.data.pushKey);
+  } catch (error) {
+    return reply.code(400).send({ message: (error as Error).message });
+  }
   return websitePublisher.status();
 });
-app.delete("/api/website/keys/:listId", async (request, reply) => {
+app.delete("/api/website/key", async (request, reply) => {
   if (onsiteOnly(request, reply)) return reply;
-  websitePublisher.removeKey((request.params as { listId: string }).listId);
+  websitePublisher.removeKey();
+  return websitePublisher.status();
+});
+app.post("/api/website/key/check", async () => {
+  await websitePublisher.refreshKey();
+  return websitePublisher.status();
+});
+app.post("/api/website/notice/dismiss", async () => {
+  websitePublisher.dismissNotice();
+  return websitePublisher.status();
+});
+// A list made for another event (or before the key) is used with this key's event from now on.
+app.post("/api/website/lists/:listId/attach", async (request, reply) => {
+  try {
+    websitePublisher.attachList((request.params as { listId: string }).listId);
+  } catch (error) {
+    return reply.code(409).send({ message: (error as Error).message });
+  }
   return websitePublisher.status();
 });
 // Sends one list's results now, without Publish and without the live score; `all` resends every result.
-app.post("/api/website/keys/:listId/send", async (request, reply) => {
+app.post("/api/website/lists/:listId/send", async (request, reply) => {
   const listId = (request.params as { listId: string }).listId;
   const { all } = z.object({ all: z.boolean().default(false) }).parse(request.body ?? {});
   try {
@@ -735,7 +765,7 @@ app.post("/api/website/keys/:listId/send", async (request, reply) => {
   }
 });
 // Sends one list's schedule now, draft or not.
-app.post("/api/website/keys/:listId/schedule", async (request, reply) => {
+app.post("/api/website/lists/:listId/schedule", async (request, reply) => {
   try {
     return await websitePublisher.sendSchedule((request.params as { listId: string }).listId);
   } catch (error) {
@@ -1129,8 +1159,9 @@ registerMatchListRoutes(app, {
   onListsChanged: () => websitePublisher.listsChanged(),
   onListDeleted: (list) => websitePublisher.listDeleted(list)
 });
-// Schedules changed while the server was off (or never sent) go out now.
+// Schedules changed while the server was off (or never sent) go out now, once the site confirmed the key.
 websitePublisher.listsChanged();
+void websitePublisher.refreshKey();
 
 registerAssetRoutes(app, {
   hub: appEventHub,

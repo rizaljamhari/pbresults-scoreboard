@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { matchTeamName, normalizeTeamName } from "./teamMatching.js";
-import { gameNumberText, isPlaceholderLabel, type MatchList, type ScheduledGame, type ScheduledSide } from "./matchList.js";
+import { gameNumberText, isPlaceholderLabel, onField, type MatchList, type ScheduledGame, type ScheduledSide } from "./matchList.js";
 import type { NormalizedLiveState, TeamMatchResult, TeamRecord } from "./theme.js";
 
 /**
@@ -48,6 +48,8 @@ export type WebsiteScheduleGame = {
   kind: "game" | "break";
   division: string;
   stage: string;
+  /** The field it is played on, as the event names it; "" when none. */
+  field: string;
   home: WebsiteScheduleTeam | null;
   homeLabel: string;
   away: WebsiteScheduleTeam | null;
@@ -70,15 +72,22 @@ export type WebsitePush =
 export const websiteStatusSchema = z.object({
   /** The operator's Publish switch. Off at every start. */
   publishing: z.boolean(),
-  /** The active match list: its push key decides the event on the site. */
   activeListId: z.string().nullable(),
   activeListName: z.string().nullable(),
-  /** The active list has a push key. */
+  /** This machine has a push key. One key per machine: it decides the event and the field. */
   hasKey: z.boolean(),
-  /** The active list key's last four characters, to tell keys apart without showing them. */
+  /** The key's last four characters, to tell keys apart without showing them. */
   keyHint: z.string().nullable(),
-  /** Last four characters of each list's key, by list id. */
-  keyHints: z.record(z.string(), z.string()),
+  /** What the site says the key belongs to (GET /api/live/me); null until it answered. */
+  event: z.object({ id: z.string(), name: z.string() }).nullable().default(null),
+  /** This machine's field ("Field B"); null when the event has none. */
+  field: z.string().nullable().default(null),
+  /** The event's fields, in the site's order. */
+  fields: z.array(z.string()).default([]),
+  /** Why the site's answer about the key is missing (unreachable, refused). */
+  keyError: z.string().nullable().default(null),
+  /** One-off message, e.g. about keys moved to this machine on an update. */
+  notice: z.string().nullable().default(null),
   url: z.string(),
   /** off: not publishing. waiting: publishing, nothing to send (feed not live). ok/error: the last push. */
   connection: z.enum(["off", "waiting", "ok", "error"]),
@@ -97,7 +106,9 @@ export const websiteStatusSchema = z.object({
         rowId: z.string().nullable(),
         title: z.string().nullable(),
         /** False when the operator picked the game. */
-        auto: z.boolean()
+        auto: z.boolean(),
+        /** The game is on another field's schedule. */
+        otherField: z.boolean().default(false)
       })
     )
     .default([])
@@ -215,7 +226,8 @@ export const siteResultSchema = z.object({
   gameId: z.string().nullable().optional(),
   left: z.object({ name: z.string(), tabletName: z.string().default(""), score: z.number() }),
   right: z.object({ name: z.string(), tabletName: z.string().default(""), score: z.number() }),
-  endedAt: z.string()
+  endedAt: z.string(),
+  field: z.string().nullable().optional()
 });
 export type SiteResult = z.infer<typeof siteResultSchema>;
 /**
@@ -238,9 +250,19 @@ export function gamePlays(game: ScheduledGame, a: Pick<FinishedTeam, "tabletName
   return game.kind === "game" && ((sideIs(game.home, a) && sideIs(game.away, b)) || (sideIs(game.home, b) && sideIs(game.away, a)));
 }
 
-/** The first unplayed game in schedule order for these teams that no other pair on the deck has. */
-export function scheduledRowFor(list: MatchList, a: Pick<FinishedTeam, "tabletName" | "teamId">, b: Pick<FinishedTeam, "tabletName" | "teamId">, taken: Set<string>) {
-  return list.games.find((game) => !game.result && !taken.has(game.id) && gamePlays(game, a, b)) ?? null;
+/**
+ * The first unplayed game in schedule order for these teams that no other pair on the deck has: on this field first,
+ * then on any field.
+ */
+export function scheduledRowFor(
+  list: MatchList,
+  a: Pick<FinishedTeam, "tabletName" | "teamId">,
+  b: Pick<FinishedTeam, "tabletName" | "teamId">,
+  taken: Set<string>,
+  field: string | null = null
+) {
+  const open = list.games.filter((game) => !game.result && !taken.has(game.id) && gamePlays(game, a, b));
+  return open.find((game) => onField(game, field)) ?? open[0] ?? null;
 }
 
 export type DeckPair = { matchId: string; a: FinishedTeam; b: FinishedTeam };
@@ -273,7 +295,8 @@ export function deckTeams(live: NormalizedLiveState, ids: MatchIds, teams: TeamR
 /** Where the match sat on its deck: slot 1 played first, 2 is the other pair; partnerMatchId is that other pair. */
 export type FinishedDeck = { slot: 1 | 2; partnerMatchId: string | null };
 /** rowId: the game it was matched to on the deck; "" when it is not on the schedule; absent to look it up when written. */
-export type FinishedMatch = { matchId: string; home: FinishedTeam; away: FinishedTeam; endedAt: string; deck?: FinishedDeck; rowId?: string };
+/** field: the field of the machine that played it; its game becomes that field's. */
+export type FinishedMatch = { matchId: string; home: FinishedTeam; away: FinishedTeam; endedAt: string; deck?: FinishedDeck; rowId?: string; field?: string | null };
 
 export function finishedMatch(live: NormalizedLiveState, ids: MatchIds, endedAt: string): FinishedMatch | null {
   const [mainKey, secondKey] = deckPairs(live);
@@ -341,6 +364,7 @@ export function websiteScheduleFor(list: MatchList, teams: TeamRecord[]): Websit
         kind: game.kind,
         division: game.division.trim(),
         stage: game.stage.trim(),
+        field: isGame ? game.field : "",
         home: home.team,
         homeLabel: home.label,
         away: away.team,

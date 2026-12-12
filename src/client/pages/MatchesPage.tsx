@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import { ArrowDown, ArrowUp, CircleAlert, Ellipsis, FileUp, Link2, Pencil, Plus, Radio, Repeat, Trash2, Type, UserPlus, X } from "lucide-react";
 import { api } from "../api";
-import { useAssets, useMatchLists, useTeams } from "../hooks";
+import { useAssets, useMatchLists, useTeams, useWebsiteStatus } from "../hooks";
 import { showToast } from "../toast";
 import { confirmAction } from "../confirm";
-import { Button, Chip, Grow, IconButton, Menu, Segmented, Toolbar, type MenuItem } from "../components/admin/kit";
+import { Button, Chip, Grow, IconButton, Menu, Segmented, Switch, Toolbar, type MenuItem } from "../components/admin/kit";
 import { TeamPicker, type TeamChoice, type TeamLogoFor } from "../components/TeamPicker";
 import { WebsiteKeyControl } from "../components/WebsiteKeyControl";
 import {
@@ -20,6 +20,8 @@ import {
   isBackToBack,
   type PlayOrderStep,
   listDivisions,
+  listFields,
+  onField,
   turnGroupMap,
   turnGroups,
   sideStatus,
@@ -238,6 +240,14 @@ function GamesTable({
 }) {
   const update = (id: string, patch: Partial<ScheduledGame>) => onSave(list.games.map((game) => (game.id === id ? { ...game, ...patch } : game)));
   const divided = listDivisions(list).length > 1;
+  const site = useWebsiteStatus().data;
+  const [allFields, setAllFields] = useState(false);
+  const listFieldNames = listFields(list);
+  const fielded = listFieldNames.length > 1;
+  const showFields = listFieldNames.length > 0 || (site?.fields.length ?? 0) > 1;
+  // This machine's field's games by default, when the list has several fields.
+  const myField = fielded ? (site?.field ?? null) : null;
+  const viewField = allFields ? null : myField;
   const groupOf = turnGroupMap(list);
   const groupNames = turnGroups(list).map((group) => group.name);
   const setTurns = (game: ScheduledGame, value: string) =>
@@ -268,6 +278,7 @@ function GamesTable({
         time: "",
         minutes: null,
         division: "",
+        field: viewField ?? "",
         stage: "",
         kind: "game",
         home: { label: "", teamId: null, name: "" },
@@ -282,18 +293,28 @@ function GamesTable({
   // Values used in this list, so tagging as you go stays consistent ("Pro", not "PRO").
   const divisions = [...new Set(list.games.map((game) => game.division.trim()).filter(Boolean))];
   const stages = [...new Set(list.games.map((game) => game.stage.trim()).filter(Boolean))];
-  const tag = (game: ScheduledGame, field: "division" | "stage", value: string) => {
+  const fieldNames = [...new Set([...(site?.fields ?? []), ...listFieldNames])];
+  const tag = (game: ScheduledGame, field: "division" | "stage" | "field", value: string) => {
     if (value.trim() !== game[field]) update(game.id, { [field]: value.trim() });
   };
 
   return (
     <>
+      {myField ? (
+        <div className="pba-ml-fieldbar">
+          <span className="pba-hint">{allFields ? "Showing every field's games." : `Showing ${myField}'s games: this machine's field.`}</span>
+          <span className="pba-hint">Show all fields</span>
+          <Switch checked={allFields} onChange={setAllFields} label="Show all fields" />
+        </div>
+      ) : null}
       <table className="pba-table pba-ml-table">
         <thead>
           <tr>
             <th className="pba-num">Game</th>
             <th>Time</th>
-            <th className="pba-col-2nd" title="Filled in as you go: a new game takes the one above's">Division · Stage</th>
+            <th className="pba-col-2nd" title="Filled in as you go: a new game takes the one above's">
+              {showFields ? "Field · Division · Stage" : "Division · Stage"}
+            </th>
             <th>Home</th>
             <th>Away</th>
             <th title="Written when the match ends; type to correct it">Result</th>
@@ -304,7 +325,7 @@ function GamesTable({
         </thead>
         <tbody>
           {list.games.map((game, index) =>
-            game.kind === "break" ? (
+            !onField(game, viewField) ? null : game.kind === "break" ? (
               <tr key={game.id} className="pba-ml-break">
                 <td className="pba-num pba-faint">—</td>
                 <td>{game.time}</td>
@@ -318,7 +339,7 @@ function GamesTable({
               </tr>
             ) : (
               <tr key={game.id} className={gameHasPlaceholder(game) ? "is-placeholder" : undefined}>
-                <td className="pba-num" title={`${gameTitle(game, divided)}${game.stage ? ` · ${game.stage}` : ""}`}>
+                <td className="pba-num" title={`${gameTitle(game, divided, fielded)}${game.stage ? ` · ${game.stage}` : ""}`}>
                   {divided && game.division ? <span className="pba-ml-division">{game.division.trim().slice(0, 1).toUpperCase()}</span> : null}
                   <input
                     key={`g-${game.gameLabel}`}
@@ -335,6 +356,18 @@ function GamesTable({
                 <td>{game.time}</td>
                 <td className="pba-col-2nd pba-ml-stage" title={game.notes || undefined}>
                   <span className="pba-ml-tags">
+                    {showFields ? (
+                      <input
+                        key={`f-${game.field}`}
+                        className="pba-input pba-ml-field"
+                        aria-label={`Field, ${gameTitle(game, divided)}`}
+                        placeholder="Field"
+                        list="pba-ml-fields"
+                        maxLength={40}
+                        defaultValue={game.field}
+                        onBlur={(event) => tag(game, "field", event.target.value)}
+                      />
+                    ) : null}
                     <input
                       key={`d-${game.division}`}
                       className="pba-input"
@@ -418,6 +451,11 @@ function GamesTable({
       </table>
       <datalist id="pba-ml-divisions">
         {divisions.map((value) => (
+          <option key={value} value={value} />
+        ))}
+      </datalist>
+      <datalist id="pba-ml-fields">
+        {fieldNames.map((value) => (
           <option key={value} value={value} />
         ))}
       </datalist>

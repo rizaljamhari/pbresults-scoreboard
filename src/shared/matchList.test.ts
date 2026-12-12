@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   bestOfFromNotes,
+  fieldView,
+  gameTitle,
+  listFields,
   isPlaceholderLabel,
   planNextMatch,
   scheduleForGame,
@@ -26,6 +29,7 @@ function game(id: string, gameId: number | null, home: string, away: string, bes
     minutes: 5,
     division: "Premier",
     stage: gameId === null ? "Break" : "Prelim",
+    field: "",
     kind: gameId === null ? "break" : "game",
     home: { label: home, teamId: null, name: "" },
     away: { label: away, teamId: null, name: "" },
@@ -44,6 +48,7 @@ const list: MatchList = {
   draft: true,
   scheduleSentHash: null,
   onlyHere: false,
+  eventId: null,
   backToBackGroups: [],
   createdAt: "",
   updatedAt: "",
@@ -408,4 +413,16 @@ describe("planNextMatch", () => {
     expect(walk(printed)).toEqual(["m51 1", "m51 2", "r29 1", "m52 1", "m52 2", "r30 1"]);
   });
 
+});
+
+describe("fields", () => {
+  it("titles, lists and scopes games by field", () => {
+    const at = (id: string, field: string) => ({ ...game(id, 1, "A", "B"), field });
+    const many = { ...list, games: [at("a", "Field A"), at("b", "field b"), at("c", "Field B"), { ...game("brk", null, "", ""), field: "" }] };
+    expect(listFields(many)).toEqual(["Field A", "field b"]);
+    expect(gameTitle(many.games[0], false, true)).toBe("Field A · Game 1");
+    expect(gameTitle(many.games[0])).toBe("Game 1");
+    expect(fieldView(many, "Field B").games.map((g) => g.id)).toEqual(["b", "c", "brk"]);
+    expect(fieldView({ ...list, games: [at("a", "Field A")] }, "Field B").games).toHaveLength(1); // one field: everything
+  });
 });

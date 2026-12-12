@@ -28,6 +28,8 @@ const scheduleFileGameSchema = z.object({
   minutes: z.number().int().min(0).max(600).nullable().default(null),
   division: text(60),
   stage: text(80),
+  /** The field it is played on ("Field B"), as the site event names its fields. Optional: one field leaves it out. */
+  field: text(40),
   home: text(80),
   away: text(80),
   bestOf: z.union([z.literal(1), z.literal(3), z.literal(5)]).default(1),
@@ -89,6 +91,7 @@ export function scheduleFileGames(file: ScheduleFile): ScheduledGame[] {
       minutes: game.minutes,
       division: game.division,
       stage: game.stage,
+      field: isGame ? game.field : "",
       kind: game.kind,
       home: side(isGame ? game.home : ""),
       away: side(isGame ? game.away : ""),

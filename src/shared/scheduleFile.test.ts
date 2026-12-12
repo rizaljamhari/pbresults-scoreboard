@@ -11,7 +11,7 @@ describe("schedule JSON", () => {
         file([
           { id: "g1", number: 12, home: "ALPHA", away: "BRAVO", time: "09:00" },
           { id: "lunch", kind: "break", notes: "Lunch", minutes: 30 },
-          { id: "g2", number: "1.2", home: "CHARLIE", away: "DELTA", bestOf: 3 }
+          { id: "g2", number: "1.2", home: "CHARLIE", away: "DELTA", bestOf: 3, field: "Field B" }
         ])
       )
     );
@@ -20,7 +20,8 @@ describe("schedule JSON", () => {
       ["lunch", null, "", "break"],
       ["g2", 2, "1.2", "game"]
     ]);
-    expect(games[2]).toMatchObject({ bestOf: 3, home: { label: "CHARLIE", teamId: null } });
+    expect(games[2]).toMatchObject({ bestOf: 3, field: "Field B", home: { label: "CHARLIE", teamId: null } });
+    expect(games[0].field).toBe("");
   });
 
   it("says what is wrong and where", () => {

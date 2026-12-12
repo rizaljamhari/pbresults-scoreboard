@@ -7,12 +7,13 @@ import type { ManualClock, ManualMatchAction, ManualMatchView, ManualSide } from
 import type { AppSettings, NormalizedLiveState, TeamRecord } from "../../shared/theme";
 import { ApiError, api } from "../api";
 import { confirmAction, modalPromptOpen } from "../confirm";
-import { useManualMatch, useMatchLists, useNow } from "../hooks";
+import { useManualMatch, useMatchLists, useNow, useWebsiteStatus } from "../hooks";
 import { showToast } from "../toast";
 import { Button, Chip, Dot, Segmented, Switch } from "../components/admin/kit";
 import { isTypingTarget, manualActionConfirmation, manualShortcutAction, parseClockInput } from "./manualShortcuts";
 import { TeamPicker } from "../components/TeamPicker";
 import {
+  fieldView,
   gameNumberText,
   gameTitle,
   listDivisions,
@@ -489,7 +490,10 @@ export function ManualMatchPanel({
   const manual = useManualMatch();
   const view = manual.data;
   const matchLists = useMatchLists();
-  const activeList = matchLists.data?.lists.find((list) => list.id === matchLists.data?.activeListId) ?? null;
+  const site = useWebsiteStatus().data;
+  // This machine's field's games only, as the server plans Next match.
+  const rawActiveList = matchLists.data?.lists.find((list) => list.id === matchLists.data?.activeListId) ?? null;
+  const activeList = rawActiveList ? fieldView(rawActiveList, site?.field ?? null) : null;
   const divided = activeList ? listDivisions(activeList).length > 1 : false;
   const now = useNow(250);
   const disabled = rehearsing || !view;
